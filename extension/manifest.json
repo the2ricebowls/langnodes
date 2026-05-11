@@ -1,0 +1,50 @@
+{
+  "manifest_version": 3,
+  "name": "Langflow Flow Veo Runtime",
+  "version": "0.1.0",
+  "description": "User-owned browser runtime connector for Langflow Flow/Veo generation.",
+  "permissions": [
+    "alarms",
+    "cookies",
+    "storage",
+    "tabs",
+    "webRequest"
+  ],
+  "host_permissions": [
+    "http://*/*",
+    "https://*/*",
+    "http://localhost/*",
+    "https://aisandbox-pa.googleapis.com/*",
+    "https://labs.google/*",
+    "https://*.google.com/*",
+    "https://*.googleusercontent.com/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Langflow Veo Runtime"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://labs.google/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "injected.js"
+      ],
+      "matches": [
+        "https://labs.google/*"
+      ]
+    }
+  ]
+}
