@@ -63,7 +63,6 @@ export class GenerationJobsService {
       modelTier: dto.modelTier ? this.normalizeOption(dto.modelTier) : null,
       imageModel: dto.imageModel ?? null,
       aspectRatio: dto.aspectRatio ?? '16:9',
-      endpointPreset: dto.endpointPreset ? this.normalizeOption(dto.endpointPreset) : null,
       durationSeconds: dto.durationSeconds ?? null,
       quality: dto.quality ?? null,
       seed: dto.seed ?? null,
@@ -93,25 +92,41 @@ export class GenerationJobsService {
     }
 
     if (mode === 'video') {
-      const requestedVideoMode = this.normalizeOption(
+      const requestedVideoMode = this.normalizeVideoMode(
         dto.videoMode ?? (dto.imageUrl || referenceImages.length > 0 ? 'image-to-video' : 'text-to-video'),
       );
-      if (requestedVideoMode !== 'text-to-video' && requestedVideoMode !== 'image-to-video') {
+      if (
+        requestedVideoMode !== 'text-to-video' &&
+        requestedVideoMode !== 'image-to-video' &&
+        requestedVideoMode !== 'reference-to-video'
+      ) {
         throw new BadRequestException('UNSUPPORTED_VIDEO_MODE');
       }
 
       const imageUrl = dto.imageUrl ?? referenceImages[0] ?? null;
+      const endImageUrl = referenceImages.length > 1 ? referenceImages[1] : null;
       if (requestedVideoMode === 'image-to-video' && !imageUrl) {
         throw new BadRequestException('IMAGE_TO_VIDEO_REQUIRES_REFERENCE_IMAGE');
+      }
+      if (requestedVideoMode === 'reference-to-video') {
+        if (referenceImages.length === 0) {
+          throw new BadRequestException('REFERENCE_TO_VIDEO_REQUIRES_REFERENCE_IMAGE');
+        }
+        if (referenceImages.length > 3) {
+          throw new BadRequestException('REFERENCE_TO_VIDEO_MAX_THREE_IMAGES');
+        }
       }
 
       const job = await this.repository.create({
         ownerUserId: dto.ownerUserId,
-        operationCode: requestedVideoMode === 'image-to-video' ? 'VIDEO_IMAGE_TO_VIDEO' : 'VIDEO_TEXT_TO_VIDEO',
+        operationCode: this.videoOperationCode(requestedVideoMode),
         input: {
           ...commonInput,
           videoMode: requestedVideoMode,
-          imageUrl,
+          ...(requestedVideoMode === 'image-to-video' ? {
+            imageUrl,
+            ...(endImageUrl ? { endImageUrl } : {}),
+          } : {}),
         },
         idempotencyKey: dto.idempotencyKey ?? null,
         metadata: dto.metadata ?? {},
@@ -159,5 +174,20 @@ export class GenerationJobsService {
 
   private normalizeOption(value: string): string {
     return value.toLowerCase().replace(/_/g, '-');
+  }
+
+  private normalizeVideoMode(value: string): string {
+    const normalized = this.normalizeOption(value);
+    return normalized === 'components-to-video' ? 'reference-to-video' : normalized;
+  }
+
+  private videoOperationCode(videoMode: string) {
+    if (videoMode === 'image-to-video') {
+      return 'VIDEO_IMAGE_TO_VIDEO' as const;
+    }
+    if (videoMode === 'reference-to-video') {
+      return 'VIDEO_REFERENCE_TO_VIDEO' as const;
+    }
+    return 'VIDEO_TEXT_TO_VIDEO' as const;
   }
 }

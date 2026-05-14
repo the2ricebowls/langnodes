@@ -44,6 +44,11 @@ export class RuntimeSnapshotDto {
   userAgent?: string;
 
   @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  userPaygateTier?: string;
+
+  @IsOptional()
   @IsInt()
   @Min(1)
   @Max(4)

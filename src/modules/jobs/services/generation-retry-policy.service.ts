@@ -157,6 +157,9 @@ export class GenerationRetryPolicyService {
 
   private inferCode(message: string): string {
     const normalized = message.toLowerCase();
+    if (normalized.includes('public_error_unusual_activity') || normalized.includes('unusual activity')) {
+      return 'RATE_LIMITED';
+    }
     if (normalized.includes('captcha')) {
       return 'FLOW_VEO_CAPTCHA_REJECTED';
     }

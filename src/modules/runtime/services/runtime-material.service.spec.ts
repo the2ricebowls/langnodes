@@ -55,6 +55,62 @@ describe('RuntimeMaterialService capacity leases', () => {
     })?.runtimeSourceKey).toBe('browser-a:1');
   });
 
+  it('returns the runtime account paygate tier and defaults to tier two', async () => {
+    const registry = new RuntimeClientRegistryService();
+    const service = new RuntimeMaterialService(registry, configService as never);
+
+    registry.upsertSnapshot({
+      socketId: 'socket-a',
+      ownerUserId: 'user-1',
+      browserId: 'browser-a',
+      runtimeSourceKey: 'browser-a:1',
+      lastSeenAt: new Date().toISOString(),
+      socket: { emit: jest.fn() },
+      snapshot: {
+        accessToken: 'token-a',
+        cookieValue: 'SID=a',
+        headers: {},
+        loggedInEmail: 'a@example.com',
+        userPaygateTier: 'PAYGATE_TIER_ONE',
+      },
+    });
+    registry.upsertSnapshot({
+      socketId: 'socket-b',
+      ownerUserId: 'user-1',
+      browserId: 'browser-b',
+      runtimeSourceKey: 'browser-b:1',
+      lastSeenAt: new Date().toISOString(),
+      socket: { emit: jest.fn() },
+      snapshot: {
+        accessToken: 'token-b',
+        cookieValue: 'SID=b',
+        headers: {},
+        loggedInEmail: 'b@example.com',
+      },
+    });
+
+    await expect(service.getRuntimeMaterial({
+      accountCode: 'VIDEO_TEXT_TO_VIDEO',
+      ownerUserId: 'user-1',
+      operationCode: 'VIDEO_TEXT_TO_VIDEO',
+      runtimePrincipalValue: 'a@example.com',
+      needsCaptcha: false,
+    })).resolves.toMatchObject({
+      runtimeSourceKey: 'browser-a:1',
+      userPaygateTier: 'PAYGATE_TIER_ONE',
+    });
+    await expect(service.getRuntimeMaterial({
+      accountCode: 'VIDEO_TEXT_TO_VIDEO',
+      ownerUserId: 'user-1',
+      operationCode: 'VIDEO_TEXT_TO_VIDEO',
+      runtimePrincipalValue: 'b@example.com',
+      needsCaptcha: false,
+    })).resolves.toMatchObject({
+      runtimeSourceKey: 'browser-b:1',
+      userPaygateTier: 'PAYGATE_TIER_TWO',
+    });
+  });
+
   it('defaults each runtime account to four concurrent jobs', async () => {
     const registry = new RuntimeClientRegistryService();
     const service = new RuntimeMaterialService(registry, configService as never);

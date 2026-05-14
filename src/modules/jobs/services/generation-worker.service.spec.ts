@@ -103,6 +103,34 @@ describe('GenerationWorkerService', () => {
     errorSpy.mockRestore();
   });
 
+  it('treats PUBLIC_ERROR_UNUSUAL_ACTIVITY messages as resource-wait rate limits', async () => {
+    const errorSpy = jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    const repository = new InMemoryGenerationJobRepository();
+    const provider = {
+      generate: jest.fn().mockRejectedValue('reCAPTCHA evaluation failed (PUBLIC_ERROR_UNUSUAL_ACTIVITY)'),
+    };
+    const worker = new GenerationWorkerService(repository, provider, new GenerationRetryPolicyService({
+      resourceWaitDelayMs: 5_000,
+    }));
+
+    const job = await repository.create({
+      ownerUserId: 'user-1',
+      operationCode: 'VIDEO_TEXT_TO_VIDEO',
+      input: { prompt: 'A clean product shot' },
+      idempotencyKey: null,
+    });
+
+    const result = await worker.runOnce('worker-1', new Date('2026-05-09T00:00:00.000Z'));
+
+    expect(result.job?.code).toBe(job.code);
+    expect(result.job?.statusCode).toBe('RETRYING');
+    expect(result.job?.lastErrorCode).toBe('RATE_LIMITED');
+    expect(result.job?.retry.attemptCount).toBe(0);
+    expect(result.job?.retry.resourceWait).toBe(true);
+    expect(result.job?.nextRunAt).toBe('2026-05-09T00:00:05.000Z');
+    errorSpy.mockRestore();
+  });
+
   it('clears visible error fields when a retried job later completes', async () => {
     const errorSpy = jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
     const repository = new InMemoryGenerationJobRepository();

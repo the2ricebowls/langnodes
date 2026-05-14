@@ -1,0 +1,21 @@
+[32m[Nest] 22208  - [39m05/12/2026, 10:41:46 PM [32m    LOG[39m [38;5;3m[NestFactory] [39m[32mStarting Nest application...[39m
+[32m[Nest] 22208  - [39m05/12/2026, 10:41:46 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mConfigHostModule dependencies initialized[39m[38;5;3m +19ms[39m
+[32m[Nest] 22208  - [39m05/12/2026, 10:41:46 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mLangflowVeoServerModule dependencies initialized[39m[38;5;3m +2ms[39m
+[32m[Nest] 22208  - [39m05/12/2026, 10:41:46 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mConfigModule dependencies initialized[39m[38;5;3m +5ms[39m
+[32m[Nest] 22208  - [39m05/12/2026, 10:41:46 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mRuntimeModule dependencies initialized[39m[38;5;3m +2ms[39m
+[32m[Nest] 22208  - [39m05/12/2026, 10:41:46 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mJobsModule dependencies initialized[39m[38;5;3m +0ms[39m
+[32m[Nest] 22208  - [39m05/12/2026, 10:41:46 PM [32m    LOG[39m [38;5;3m[WebSocketsController] [39m[32mRuntimeClientGateway subscribed to the "client:runtime-snapshot" message[39m[38;5;3m +80ms[39m
+[32m[Nest] 22208  - [39m05/12/2026, 10:41:46 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mHealthController {/health}:[39m[38;5;3m +2ms[39m
+[32m[Nest] 22208  - [39m05/12/2026, 10:41:46 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/health, GET} route[39m[38;5;3m +3ms[39m
+[32m[Nest] 22208  - [39m05/12/2026, 10:41:46 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mRuntimePairingController {/v1/runtime}:[39m[38;5;3m +0ms[39m
+[32m[Nest] 22208  - [39m05/12/2026, 10:41:46 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/v1/runtime/capacity, GET} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 22208  - [39m05/12/2026, 10:41:46 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/v1/runtime/diagnostics, GET} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 22208  - [39m05/12/2026, 10:41:46 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/v1/runtime/pairing-codes, POST} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 22208  - [39m05/12/2026, 10:41:46 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/v1/runtime/pairing-codes/exchange, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 22208  - [39m05/12/2026, 10:41:46 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mGenerationsController {/v1}:[39m[38;5;3m +0ms[39m
+[32m[Nest] 22208  - [39m05/12/2026, 10:41:46 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/v1/generations/images, POST} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 22208  - [39m05/12/2026, 10:41:46 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/v1/generations/videos, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 22208  - [39m05/12/2026, 10:41:46 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/v1/veo3/generate, POST} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 22208  - [39m05/12/2026, 10:41:46 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/v1/jobs/:jobCode, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 22208  - [39m05/12/2026, 10:41:46 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/v1/jobs/:jobCode/wait, POST} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 22208  - [39m05/12/2026, 10:41:46 PM [32m    LOG[39m [38;5;3m[NestApplication] [39m[32mNest application successfully started[39m[38;5;3m +5ms[39m

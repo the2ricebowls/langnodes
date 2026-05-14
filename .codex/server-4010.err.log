@@ -1,0 +1,306 @@
+[31m[Nest] 22208  - [39m05/12/2026, 10:49:25 PM [31m  ERROR[39m [38;5;3m[GoogleFlowProviderService] [39m[31mGoogle Flow HTTP error[39m
+{
+  "url": "https://aisandbox-pa.googleapis.com/v1/video:batchAsyncGenerateVideoStartImage",
+  "status": 403,
+  "statusText": "Forbidden",
+  "request": {
+    "headers": {
+      "accept": "*/*",
+      "accept-language": "en-US,en;q=0.9,vi;q=0.8",
+      "authorization": "[REDACTED]",
+      "content-type": "text/plain;charset=UTF-8",
+      "cookie": "[REDACTED]",
+      "origin": "https://labs.google",
+      "referer": "https://labs.google/",
+      "sec-ch-ua": "\"Chromium\";v=\"148\", \"Brave\";v=\"148\", \"Not/A)Brand\";v=\"99\"",
+      "sec-ch-ua-mobile": "?0",
+      "sec-ch-ua-platform": "\"Windows\"",
+      "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/148.0.0.0 Safari/537.36",
+      "x-browser-validation": "AKIAtsVHZoiKbPixy+qSK1BgKWo=",
+      "x-client-data": "CIa2yQEIprbJAQipncoBCLb9ygEIlqHLAQiFoM0BCNmqzwEY/qXPARikqM8BGMOrzwE=",
+      "x-goog-api-format-version": "2",
+      "x-goog-request-params": "alt=json"
+    },
+    "body": {
+      "mediaGenerationContext": {
+        "batchId": "LFVJOB2",
+        "audioFailurePreference": "BLOCK_SILENCED_VIDEOS"
+      },
+      "clientContext": {
+        "projectId": "41413d8c-dab1-4a1b-b426-61d2a559aae8",
+        "tool": "PINHOLE",
+        "userPaygateTier": "PAYGATE_TIER_ONE",
+        "sessionId": ";1778600965081",
+        "recaptchaContext": {
+          "token": "[REDACTED]",
+          "applicationType": "RECAPTCHA_APPLICATION_TYPE_WEB"
+        }
+      },
+      "requests": [
+        {
+          "aspectRatio": "VIDEO_ASPECT_RATIO_PORTRAIT",
+          "metadata": {},
+          "seed": 3432,
+          "startImage": {
+            "mediaId": "0dd3cc82-f8d4-4281-ae8c-efc4995985e2",
+            "cropCoordinates": {
+              "top": 0,
+              "left": 0.3465909090909091,
+              "bottom": 1,
+              "right": 0.6534090909090909
+            }
+          },
+          "textInput": {
+            "structuredPrompt": {
+              "parts": [
+                {
+                  "text": "Make the Christmas cat gently walk forward, the camera slowly pushing in, tree lights twinkling softly, cozy cinematic holiday motion."
+                }
+              ]
+            }
+          },
+          "videoModelKey": "veo_3_1_i2v_s_fast_portrait"
+        }
+      ],
+      "useV2ModelConfig": true
+    }
+  },
+  "response": {
+    "headers": {
+      "access-control-allow-credentials": "true",
+      "access-control-allow-origin": "https://labs.google",
+      "access-control-expose-headers": "vary,vary,vary,content-encoding,date,server,content-length",
+      "alt-svc": "h3=\":443\"; ma=2592000,h3-29=\":443\"; ma=2592000",
+      "content-encoding": "gzip",
+      "content-type": "application/json; charset=UTF-8",
+      "date": "Tue, 12 May 2026 15:49:25 GMT",
+      "server": "ESF",
+      "transfer-encoding": "chunked",
+      "vary": "Origin, X-Origin, Referer",
+      "x-content-type-options": "nosniff",
+      "x-frame-options": "SAMEORIGIN",
+      "x-xss-protection": "0"
+    },
+    "body": "{\n  \"error\": {\n    \"code\": 403,\n    \"message\": \"The caller does not have permission\",\n    \"status\": \"PERMISSION_DENIED\",\n    \"details\": [\n      {\n        \"@type\": \"type.googleapis.com/google.rpc.ErrorInfo\",\n        \"reason\": \"PUBLIC_ERROR_MODEL_ACCESS_DENIED\"\n      }\n    ]\n  }\n}\n"
+  }
+}
+[31m[Nest] 22208  - [39m05/12/2026, 10:49:25 PM [31m  ERROR[39m [38;5;3m[GenerationWorkerService] [39m[31mGeneration job failed[39m
+{
+  "workerCode": "LANGFLOW_VEO_WORKER",
+  "job": {
+    "code": "LFVJOB2",
+    "ownerUserId": "codex-live-test",
+    "operationCode": "VIDEO_IMAGE_TO_VIDEO",
+    "statusCode": "RUNNING",
+    "input": {
+      "prompt": "Make the Christmas cat gently walk forward, the camera slowly pushing in, tree lights twinkling softly, cozy cinematic holiday motion.",
+      "mode": "video",
+      "model": "Veo 3.1 - Fast",
+      "modelTier": null,
+      "imageModel": null,
+      "aspectRatio": "9:16",
+      "durationSeconds": null,
+      "quality": null,
+      "seed": 3432,
+      "referenceImages": [
+        {
+          "mediaUrl": "https://flow-content.google/image/23ca44e3-36b1-44e4-9939-8606efc1924b?Expires=1778622312&KeyName=labs-flow-prod-cdn-key&Signature=3NVqt_qWyahpaUYsQSXvobvnze4",
+          "cropCoordinates": {
+            "left": 0.3465909090909091,
+            "right": 0.6534090909090909,
+            "bottom": 1,
+            "top": 0
+          }
+        }
+      ],
+      "runtimePrincipalEmail": "s4524h24h1948@emikoktognogxas8.com",
+      "parameters": {},
+      "videoMode": "image-to-video",
+      "imageUrl": {
+        "mediaUrl": "https://flow-content.google/image/23ca44e3-36b1-44e4-9939-8606efc1924b?Expires=1778622312&KeyName=labs-flow-prod-cdn-key&Signature=3NVqt_qWyahpaUYsQSXvobvnze4",
+        "cropCoordinates": {
+          "left": 0.3465909090909091,
+          "right": 0.6534090909090909,
+          "bottom": 1,
+          "top": 0
+        }
+      }
+    },
+    "metadata": {},
+    "retry": {
+      "attemptCount": 0
+    },
+    "providerOperationName": null
+  },
+  "error": {
+    "errorCode": "PROVIDER_FATAL_ERROR",
+    "message": "The caller does not have permission"
+  },
+  "decision": {
+    "errorCode": "PROVIDER_FATAL_ERROR",
+    "errorMessage": "The caller does not have permission",
+    "nextStatusCode": "FAILED",
+    "nextRunAt": null,
+    "retry": {
+      "attemptCount": 0,
+      "exhausted": false,
+      "lastErrorCode": "PROVIDER_FATAL_ERROR",
+      "lastErrorMessage": "The caller does not have permission",
+      "maxAttempts": 3,
+      "nextRunAt": null,
+      "resourceWait": false,
+      "retryable": false
+    }
+  }
+}
+[31m[Nest] 22208  - [39m05/12/2026, 10:50:49 PM [31m  ERROR[39m [38;5;3m[GoogleFlowProviderService] [39m[31mGoogle Flow HTTP error[39m
+{
+  "url": "https://aisandbox-pa.googleapis.com/v1/video:batchAsyncGenerateVideoReferenceImages",
+  "status": 403,
+  "statusText": "Forbidden",
+  "request": {
+    "headers": {
+      "accept": "*/*",
+      "accept-language": "en-US,en;q=0.9,vi;q=0.8",
+      "authorization": "[REDACTED]",
+      "content-type": "text/plain;charset=UTF-8",
+      "cookie": "[REDACTED]",
+      "origin": "https://labs.google",
+      "referer": "https://labs.google/",
+      "sec-ch-ua": "\"Chromium\";v=\"148\", \"Brave\";v=\"148\", \"Not/A)Brand\";v=\"99\"",
+      "sec-ch-ua-mobile": "?0",
+      "sec-ch-ua-platform": "\"Windows\"",
+      "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/148.0.0.0 Safari/537.36",
+      "x-browser-validation": "AKIAtsVHZoiKbPixy+qSK1BgKWo=",
+      "x-client-data": "CIa2yQEIprbJAQipncoBCLb9ygEIlqHLAQiFoM0BCNmqzwEY/qXPARikqM8BGMOrzwE=",
+      "x-goog-api-format-version": "2",
+      "x-goog-request-params": "alt=json"
+    },
+    "body": {
+      "mediaGenerationContext": {
+        "batchId": "LFVJOB3",
+        "audioFailurePreference": "BLOCK_SILENCED_VIDEOS"
+      },
+      "clientContext": {
+        "projectId": "41413d8c-dab1-4a1b-b426-61d2a559aae8",
+        "tool": "PINHOLE",
+        "userPaygateTier": "PAYGATE_TIER_ONE",
+        "sessionId": ";1778601048608",
+        "recaptchaContext": {
+          "token": "[REDACTED]",
+          "applicationType": "RECAPTCHA_APPLICATION_TYPE_WEB"
+        }
+      },
+      "requests": [
+        {
+          "aspectRatio": "VIDEO_ASPECT_RATIO_PORTRAIT",
+          "metadata": {},
+          "seed": 9465,
+          "referenceImages": [
+            {
+              "mediaId": "5d6db850-c699-414b-8c41-43d888010fa3",
+              "imageUsageType": "IMAGE_USAGE_TYPE_ASSET"
+            },
+            {
+              "mediaId": "901edefb-c2ec-4aab-aa67-73e4c3b7402c",
+              "imageUsageType": "IMAGE_USAGE_TYPE_ASSET"
+            },
+            {
+              "mediaId": "504a24ec-0e7b-475f-8b54-0d031c7d3991",
+              "imageUsageType": "IMAGE_USAGE_TYPE_ASSET"
+            }
+          ],
+          "textInput": {
+            "structuredPrompt": {
+              "parts": [
+                {
+                  "text": "Make the Christmas cat and holiday scene come alive with gentle motion, soft camera movement, warm lights, and a cozy cinematic feel."
+                }
+              ]
+            }
+          },
+          "videoModelKey": "veo_3_1_r2v_fast_portrait"
+        }
+      ],
+      "useV2ModelConfig": true
+    }
+  },
+  "response": {
+    "headers": {
+      "access-control-allow-credentials": "true",
+      "access-control-allow-origin": "https://labs.google",
+      "access-control-expose-headers": "vary,vary,vary,content-encoding,date,server,content-length",
+      "alt-svc": "h3=\":443\"; ma=2592000,h3-29=\":443\"; ma=2592000",
+      "content-encoding": "gzip",
+      "content-type": "application/json; charset=UTF-8",
+      "date": "Tue, 12 May 2026 15:50:48 GMT",
+      "server": "ESF",
+      "transfer-encoding": "chunked",
+      "vary": "Origin, X-Origin, Referer",
+      "x-content-type-options": "nosniff",
+      "x-frame-options": "SAMEORIGIN",
+      "x-xss-protection": "0"
+    },
+    "body": "{\n  \"error\": {\n    \"code\": 403,\n    \"message\": \"The caller does not have permission\",\n    \"status\": \"PERMISSION_DENIED\",\n    \"details\": [\n      {\n        \"@type\": \"type.googleapis.com/google.rpc.ErrorInfo\",\n        \"reason\": \"PUBLIC_ERROR_MODEL_ACCESS_DENIED\"\n      }\n    ]\n  }\n}\n"
+  }
+}
+[31m[Nest] 22208  - [39m05/12/2026, 10:50:49 PM [31m  ERROR[39m [38;5;3m[GenerationWorkerService] [39m[31mGeneration job failed[39m
+{
+  "workerCode": "LANGFLOW_VEO_WORKER",
+  "job": {
+    "code": "LFVJOB3",
+    "ownerUserId": "codex-live-test",
+    "operationCode": "VIDEO_REFERENCE_TO_VIDEO",
+    "statusCode": "RUNNING",
+    "input": {
+      "prompt": "Make the Christmas cat and holiday scene come alive with gentle motion, soft camera movement, warm lights, and a cozy cinematic feel.",
+      "mode": "video",
+      "model": "Veo 3.1 - Fast",
+      "modelTier": null,
+      "imageModel": null,
+      "aspectRatio": "9:16",
+      "durationSeconds": null,
+      "quality": null,
+      "seed": 9465,
+      "referenceImages": [
+        {
+          "mediaUrl": "https://flow-content.google/image/23ca44e3-36b1-44e4-9939-8606efc1924b?Expires=1778622312&KeyName=labs-flow-prod-cdn-key&Signature=3NVqt_qWyahpaUYsQSXvobvnze4"
+        },
+        {
+          "mediaUrl": "https://flow-content.google/image/23ca44e3-36b1-44e4-9939-8606efc1924b?Expires=1778622312&KeyName=labs-flow-prod-cdn-key&Signature=3NVqt_qWyahpaUYsQSXvobvnze4"
+        },
+        {
+          "mediaUrl": "https://flow-content.google/image/23ca44e3-36b1-44e4-9939-8606efc1924b?Expires=1778622312&KeyName=labs-flow-prod-cdn-key&Signature=3NVqt_qWyahpaUYsQSXvobvnze4"
+        }
+      ],
+      "runtimePrincipalEmail": "s4524h24h1948@emikoktognogxas8.com",
+      "parameters": {},
+      "videoMode": "reference-to-video"
+    },
+    "metadata": {},
+    "retry": {
+      "attemptCount": 0
+    },
+    "providerOperationName": null
+  },
+  "error": {
+    "errorCode": "PROVIDER_FATAL_ERROR",
+    "message": "The caller does not have permission"
+  },
+  "decision": {
+    "errorCode": "PROVIDER_FATAL_ERROR",
+    "errorMessage": "The caller does not have permission",
+    "nextStatusCode": "FAILED",
+    "nextRunAt": null,
+    "retry": {
+      "attemptCount": 0,
+      "exhausted": false,
+      "lastErrorCode": "PROVIDER_FATAL_ERROR",
+      "lastErrorMessage": "The caller does not have permission",
+      "maxAttempts": 3,
+      "nextRunAt": null,
+      "resourceWait": false,
+      "retryable": false
+    }
+  }
+}

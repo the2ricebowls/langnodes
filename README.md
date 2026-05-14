@@ -35,7 +35,6 @@ Image generation:
   "mode": "image",
   "imageMode": "reference-to-image",
   "prompt": "A clean product image on a white cyclorama.",
-  "endpointPreset": "navtools",
   "imageModel": "Nano Banana 2",
   "aspectRatio": "1:1",
   "seed": 123,
@@ -56,13 +55,13 @@ Video generation:
   "mode": "video",
   "videoMode": "image-to-video",
   "prompt": "Animate the product with a slow cinematic push-in.",
-  "endpointPreset": "google-labs-v2",
-  "model": "veo_3_1_i2v_s_fast_ultra_relaxed",
+  "model": "Veo 3.1 - Fast",
   "modelTier": "fast",
   "aspectRatio": "16:9",
-  "durationSeconds": 8,
-  "quality": "720p",
-  "referenceImages": ["data:image/png;base64,..."],
+  "referenceImages": [
+    { "providerMediaId": "start-frame-media-id", "cropCoordinates": { "top": 0, "left": 0, "bottom": 1, "right": 1 } },
+    { "providerMediaId": "end-frame-media-id", "cropCoordinates": { "top": 0, "left": 0, "bottom": 1, "right": 1 } }
+  ],
   "parameters": {
     "cameraMotion": "slow_push_in"
   },
@@ -77,17 +76,19 @@ Recommended Langflow node fields:
 
 - `mode`: `image` or `video`.
 - `imageMode`: `text-to-image` or `reference-to-image`.
-- `videoMode`: `text-to-video` or `image-to-video`.
-- `endpointPreset`: `google-labs-v2` for the current structured Flow video endpoints, or `navtools` for the NAVTools-compatible `:runImageFx` / `video:batchAsyncGenerateVideo` payload style.
-- `model`: raw Flow model key. This wins over `modelTier`.
+- `videoMode`: `text-to-video`, `image-to-video`, or `reference-to-video`. `components-to-video` is accepted as an alias for `reference-to-video`.
+- `model`: raw Flow model key or a supported Flow display name such as `Veo 3.1 - Fast`. This wins over `modelTier`.
 - `modelTier`: `quality`, `fast`, `lite`, `fast-lower-priority`, or `lite-lower-priority`.
-- `imageModel`: image display/model name such as `Nano Banana 2`, `Imagen 4`, or a raw image model enum.
+- For image-to-video portrait, observed Labs UI `Veo 3.1 - Fast` maps to `veo_3_1_i2v_s_fast_portrait`.
+- For image-to-video with both start and end images, observed Labs UI `Veo 3.1 - Lite` maps to `veo_3_1_interpolation_lite` and endpoint `video:batchAsyncGenerateVideoStartAndEndImage`.
+- For component/reference video with up to three assets, observed Labs UI `Veo 3.1 - Fast` maps to `veo_3_1_r2v_fast_portrait` and endpoint `video:batchAsyncGenerateVideoReferenceImages`.
+- `imageModel`: image display/model name such as `Nano Banana 2`, `Nano Banana Pro`, `Imagen 4`, or a raw image model enum. Current observed Flow mappings are `Nano Banana 2` -> `NARWHAL`, `Nano Banana Pro` -> `GEM_PIX_2`, and `Imagen 4` -> `R2I`.
+- These image/video mappings are configurable in `.env` with `LANGFLOW_VEO_IMAGE_MODEL_*` and `LANGFLOW_VEO_MODEL_*`.
 - `aspectRatio`: `16:9`, `9:16`, `1:1`, `LANDSCAPE`, or `PORTRAIT`.
-- `durationSeconds`: video duration to pass to NAVTools-compatible payloads. Defaults to `8`.
-- `quality`: video quality string for NAVTools-compatible payloads. Defaults to `720p`.
-- `referenceImages`: HTTP(S) image URLs, `data:image/...` strings, or reference objects from a previous job. For `image-to-video`, the first image is used as the start image.
+- `referenceImages`: HTTP(S) image URLs, `data:image/...` strings, or reference objects from a previous job. For `image-to-video`, the first image is used as the start image; if a second image is present, it is used as the end image.
+- For `reference-to-video` / `components-to-video`, `referenceImages` is sent as component assets and is limited to 1-3 images.
 - `runtimePrincipalEmail`: optional Google account email filter when a user has multiple paired runtimes.
-- `parameters`: advanced passthrough object. Reserved keys such as `endpointPreset`, `model`, `modelTier`, `durationSeconds`, `quality`, `projectId`, and `sessionId` are consumed by the server and not duplicated into provider payloads.
+- `parameters`: advanced passthrough object. Reserved keys such as `model`, `modelTier`, `imageModel`, `projectId`, `sessionId`, and legacy preset fields are not duplicated into provider payloads.
 
 The server stores the whole node payload in job input, maps it to the concrete operation, queues it, waits by default, and returns a terminal job object with `output.mediaUrl` when successful. Successful jobs also include `output.providerMediaId` and `output.runtime` when Google returns reusable media identity. If Langflow wants async behavior, send `wait: false`, then poll `GET /v1/jobs/:jobCode` or call `POST /v1/jobs/:jobCode/wait`.
 
@@ -141,7 +142,7 @@ If a job is already claimed and capacity disappears before runtime material is a
 
 This is not a failed job. The worker retries after `LANGFLOW_VEO_RESOURCE_WAIT_DELAY_MS`, and the queue is kicked immediately when a paired extension publishes a fresh runtime snapshot.
 
-Provider 429/rate-limit is classified as `RATE_LIMITED` and also uses resource-wait behavior. Captcha rejection and temporary upstream failures use bounded retry attempts. Cookie invalid, invalid input, and provider fatal errors fail fast because waiting will not fix them.
+Provider 429/rate-limit is classified as `RATE_LIMITED` and also uses resource-wait behavior. Google 403 responses with `PUBLIC_ERROR_UNUSUAL_ACTIVITY` are also classified as `RATE_LIMITED` because they mean the runtime is being throttled for unusual/frequent activity and should wait before retrying. Captcha rejection and temporary upstream failures use bounded retry attempts. Cookie invalid, invalid input, and provider fatal errors fail fast because waiting will not fix them.
 
 When a runtime/account returns 429, that runtime is put on cooldown for `LANGFLOW_VEO_RATE_LIMIT_COOLDOWN_MS`. The job stays queued/retrying; if the same user has another paired runtime with capacity, later jobs can continue there. If not, the job waits until cooldown/resource capacity becomes available.
 
@@ -206,7 +207,7 @@ Without `LANGFLOW_VEO_DATABASE_URL`, the server uses in-memory storage for local
 
 ## Runtime Extension
 
-Load the unpacked extension from `extension/`, create a pairing code, paste it into the popup, and keep a Google Labs Flow tab open. The extension publishes cookies, access token, browser headers, user agent, and serves captcha tokens over the socket when the server asks for runtime material.
+Load the unpacked extension from `extension/`, create a pairing code, paste it into the popup, and keep a Google Labs Flow tab open. The extension publishes cookies, access token, browser headers, user agent, and the account paygate tier. Access token/session data is cached for 120 seconds per Flow tab. When the background runtime first receives an access token for an account, it fetches that account's paygate tier from the Flow credits endpoint and caches it by account/runtime key. Each generation request still asks the page for a fresh reCAPTCHA token. If credits cannot be read, the runtime falls back to `PAYGATE_TIER_TWO`.
 
 Attach checklist:
 
@@ -216,3 +217,42 @@ Attach checklist:
 - Keep one `https://labs.google/...` Flow tab open and refresh it once after connecting. The extension captures cookies and auth headers from real Labs requests.
 - Check `GET /v1/runtime/capacity?ownerUserId=...`. The account is ready when `freshRuntimeCount > 0` and `availableCapacity > 0`.
 - Use a separate browser profile/extension install per Flow account. Opening multiple Labs tabs in one profile does not create extra runtime capacity.
+
+Local run snippets:
+
+```powershell
+cd D:\Minh\langnodeserver
+npm.cmd install
+npm.cmd run build
+node --enable-source-maps .\dist\main
+```
+
+Create two one-day pairing codes:
+
+```powershell
+$base = "http://localhost:4010"
+$owner = "codex-live-test"
+$expiresAt = (Get-Date).ToUniversalTime().AddDays(1).ToString("o")
+
+1..2 | ForEach-Object {
+  $body = @{
+    ownerUserId = $owner
+    deviceName = "browser-$_"
+    expiresAt = $expiresAt
+  } | ConvertTo-Json
+
+  Invoke-RestMethod `
+    -Uri "$base/v1/runtime/pairing-codes" `
+    -Method Post `
+    -ContentType "application/json" `
+    -Body $body
+} | ConvertTo-Json -Depth 10
+```
+
+Check capacity after pairing:
+
+```powershell
+Invoke-RestMethod `
+  -Uri "http://localhost:4010/v1/runtime/capacity?ownerUserId=codex-live-test" `
+  -Method Get | ConvertTo-Json -Depth 20
+```

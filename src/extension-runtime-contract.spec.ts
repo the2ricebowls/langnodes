@@ -51,6 +51,25 @@ describe('Extension runtime contract', () => {
     expect(popupJs).toContain("type: 'CLEAR_RUNTIME_DEVICE'");
   });
 
+  it('auto-reconnects the runtime from saved pairing material on extension startup', () => {
+    const background = readFileSync(join(process.cwd(), 'extension', 'background.js'), 'utf8');
+
+    expect(background).toContain('async function ensureRuntimeConnection()');
+    expect(background).toContain('return connectRuntime();');
+    expect(background).toContain('chrome.runtime.onStartup.addListener');
+    expect(background).toContain('ensureRuntimeConnection().catch(() => null)');
+    expect(background).toContain('bootRuntime().catch(() => null)');
+  });
+
+  it('keeps runtime socket creation idempotent while Socket.IO is reconnecting', () => {
+    const background = readFileSync(join(process.cwd(), 'extension', 'background.js'), 'utf8');
+
+    expect(background).toContain('socketServerUrl');
+    expect(background).toContain('socketDeviceToken');
+    expect(background).toContain('socketServerUrl === serverUrl && socketDeviceToken === deviceToken');
+    expect(background).toContain('connected: Boolean(socket.connected)');
+  });
+
   it('collects Google Labs runtime material the same way Viralway does', () => {
     const manifest = JSON.parse(readFileSync(join(process.cwd(), 'extension', 'manifest.json'), 'utf8'));
     const background = readFileSync(join(process.cwd(), 'extension', 'background.js'), 'utf8');
@@ -64,11 +83,20 @@ describe('Extension runtime contract', () => {
     expect(background).toContain('headersCapturedAt');
     expect(content).toContain('request-page-session');
     expect(content).toContain('accessToken');
+    expect(background).toContain('userPaygateTier');
+    expect(background).toContain('/v1/credits?key=');
+    expect(background).toContain('fetchCredits');
+    expect(background).toContain('paygateTierByAccountKey');
     expect(injected).toContain('/fx/api/auth/session');
+    expect(injected).toContain('SESSION_CACHE_MS = 120_000');
+    expect(injected).toContain('cachedSession');
     expect(injected).toContain('page-session');
+    expect(content).not.toContain('userPaygateTier');
+    expect(injected).not.toContain('/v1/credits?key=');
+    expect(injected).not.toContain('userPaygateTier');
   });
 
-  it('requests reCAPTCHA tokens with Viralway-compatible actions and site key', () => {
+  it('requests fresh reCAPTCHA tokens with Viralway-compatible actions and page site key', () => {
     const background = readFileSync(join(process.cwd(), 'extension', 'background.js'), 'utf8');
     const injected = readFileSync(join(process.cwd(), 'extension', 'injected.js'), 'utf8');
 
@@ -76,6 +104,7 @@ describe('Extension runtime contract', () => {
     expect(background).toContain("'VIDEO_GENERATION'");
     expect(injected).toContain("SITE_KEY = '6LdsFiUsAAAAAIjVDZcuLhaHiDn5nnHVXVRQGeMV'");
     expect(injected).toContain('waitForRecaptcha');
-    expect(injected).toContain('grecaptcha.enterprise.execute(SITE_KEY');
+    expect(injected).toContain('findRecaptchaSiteKey() || SITE_KEY');
+    expect(injected).toContain('grecaptcha.enterprise.execute(siteKey');
   });
 });

@@ -10,8 +10,9 @@ import {
 
 type VideoAspectRatio = 'VIDEO_ASPECT_RATIO_LANDSCAPE' | 'VIDEO_ASPECT_RATIO_PORTRAIT';
 type ImageAspectRatio = 'IMAGE_ASPECT_RATIO_LANDSCAPE' | 'IMAGE_ASPECT_RATIO_PORTRAIT';
-type EndpointPreset = 'google-labs-v2' | 'navtools';
 type PollKind = 'operations' | 'generationIds';
+type VideoOperation = 'TEXT_TO_VIDEO' | 'IMAGE_TO_VIDEO' | 'REFERENCE_TO_VIDEO';
+type VideoTier = 'quality' | 'fast' | 'lite' | 'fast-lower-priority' | 'lite-lower-priority';
 
 interface PendingOperation {
   operationName: string;
@@ -23,13 +24,22 @@ interface PendingOperation {
 interface UploadedImage {
   mediaId: string;
   media: Record<string, unknown> | null;
+  cropCoordinates?: CropCoordinates | null;
   directMediaId?: boolean;
   source?: ReferenceImageInput;
+}
+
+interface CropCoordinates {
+  top: number;
+  left: number;
+  bottom: number;
+  right: number;
 }
 
 interface ReferenceImageInput {
   url: string | null;
   mediaId: string | null;
+  cropCoordinates: CropCoordinates | null;
   runtimeSourceKey: string | null;
   runtimePrincipalEmail: string | null;
   browserId: string | null;
@@ -37,6 +47,7 @@ interface ReferenceImageInput {
 
 const API_BASE_DEFAULT = 'https://aisandbox-pa.googleapis.com/v1';
 const IMAGE_PROJECT_ID_DEFAULT = '41413d8c-dab1-4a1b-b426-61d2a559aae8';
+const TEXT_TO_VIDEO_PROJECT_ID_DEFAULT = '08bb0516-6a9b-439d-a4d9-0a3111adcc77';
 const LANDSCAPE_PROJECT_ID_DEFAULT = 'be0dde8f-c8f2-4677-90ab-f07a18cdad49';
 const LANDSCAPE_SCENE_ID_DEFAULT = '52866b5a-d0d9-4542-a796-0551fa1afcec';
 const PORTRAIT_PROJECT_ID_DEFAULT = '78fd0147-8f8c-4fb3-a507-d087a41316f4';
@@ -45,12 +56,36 @@ const DEFAULT_USER_AGENT =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36';
 const X_CLIENT_DATA_DEFAULT = 'CIa2yQEIprbJAQipncoBCLb9ygEIlqHLAQiFoM0BCNmqzwEY/qXPARikqM8BGMOrzwE=';
 const X_BROWSER_VALIDATION_DEFAULT = 'AKIAtsVHZoiKbPixy+qSK1BgKWo=';
-const IMAGE_MODEL_FALLBACK: Record<string, string> = {
-  'Nano Banana Pro': 'IMAGEN_4_ULTRA',
-  'Nano Banana 2': 'IMAGEN_3_5',
-  'Imagen 3.5': 'IMAGEN_3_5',
-  'Imagen 4': 'IMAGEN_4',
-  'Imagen 4 Ultra': 'IMAGEN_4_ULTRA',
+const DEFAULT_PAYGATE_TIER = 'PAYGATE_TIER_TWO';
+const IMAGE_MODEL_DEFAULT = 'GEM_PIX_2';
+const IMAGE_MODEL_CONFIG: Record<string, { envKey: string; fallback: string }> = {
+  'Nano Banana Pro': {
+    envKey: 'LANGFLOW_VEO_IMAGE_MODEL_NANO_BANANA_PRO',
+    fallback: 'GEM_PIX_2',
+  },
+  'Nano Banana 2': {
+    envKey: 'LANGFLOW_VEO_IMAGE_MODEL_NANO_BANANA_2',
+    fallback: 'NARWHAL',
+  },
+  'Imagen 3.5': {
+    envKey: 'LANGFLOW_VEO_IMAGE_MODEL_IMAGEN_3_5',
+    fallback: 'IMAGEN_3_5',
+  },
+  'Imagen 4': {
+    envKey: 'LANGFLOW_VEO_IMAGE_MODEL_IMAGEN_4',
+    fallback: 'R2I',
+  },
+  'Imagen 4 Ultra': {
+    envKey: 'LANGFLOW_VEO_IMAGE_MODEL_IMAGEN_4_ULTRA',
+    fallback: 'IMAGEN_4_ULTRA',
+  },
+};
+const VIDEO_TIER_ENV_SUFFIX: Record<VideoTier, string> = {
+  quality: 'QUALITY',
+  fast: 'FAST',
+  lite: 'LITE',
+  'fast-lower-priority': 'FAST_LOW_PRIORITY',
+  'lite-lower-priority': 'LITE_LOW_PRIORITY',
 };
 
 @Injectable()
@@ -68,6 +103,8 @@ export class GoogleFlowProviderService implements GenerationProvider {
         return this.generateImage(request);
       case 'VIDEO_IMAGE_TO_VIDEO':
         return this.generateImageToVideo(request);
+      case 'VIDEO_REFERENCE_TO_VIDEO':
+        return this.generateReferenceToVideo(request);
       case 'VIDEO_TEXT_TO_VIDEO':
         return this.generateTextToVideo(request);
       default:
@@ -76,45 +113,10 @@ export class GoogleFlowProviderService implements GenerationProvider {
   }
 
   private async generateImage(request: GenerationProviderRequest): Promise<GenerationProviderResult> {
-    const endpointPreset = this.endpointPreset(request, 'image');
     const material = await this.runtimeMaterial(request, true);
     try {
-      const imageInputs = await this.resolveReferenceImages(this.referenceImages(request), material, endpointPreset);
+      const imageInputs = await this.resolveReferenceImages(this.referenceImages(request), material);
       const parameters = this.record(request.input.parameters) ?? {};
-
-      if (endpointPreset === 'navtools') {
-        const response = await this.withRuntimeInvalidation(material, () => this.postJson<Record<string, unknown>>(
-          this.sandboxEndpoint(':runImageFx'),
-          {
-            clientContext: {
-              sessionId: this.sessionId(request),
-              projectId: this.projectId(request) ?? this.imageProjectId(),
-            },
-            prompt: this.requiredString(request.input.prompt, 'prompt'),
-            imageInputs: this.navtoolsImageInputs(imageInputs),
-            model: this.resolveImageModel(request),
-            aspectRatio: this.resolveAspectRatioString(request.input.aspectRatio, '1:1'),
-            recaptchaToken: material.captchaToken,
-            ...(typeof request.input.seed === 'number' && Number.isFinite(request.input.seed) ? { seed: request.input.seed } : {}),
-            ...this.publicParameters(parameters),
-          },
-          this.runtimeHeaders(material),
-        ));
-
-        const mediaUrl = this.extractImageUrl(response);
-        if (!mediaUrl) {
-          throw { errorCode: 'PROVIDER_FATAL_ERROR', message: 'Google Flow image generation returned no image URL' };
-        }
-
-        return {
-          mediaUrl,
-          providerRequestId: this.extractOperationName(response) ?? this.extractGenerationId(response),
-          providerOperationName: this.extractOperationName(response) ?? this.extractGenerationId(response),
-          providerMediaId: this.extractImageMediaId(response),
-          runtime: this.runtimeDescriptor(material),
-          raw: response,
-        };
-      }
 
       const aspectRatio = this.resolveImageAspectRatio(request.input.aspectRatio);
       const clientContext = {
@@ -138,9 +140,7 @@ export class GoogleFlowProviderService implements GenerationProvider {
             requests: [
               {
                 clientContext,
-                imageModelName: this.optionalString(request.input.imageModel)
-                  ?? this.optionalString(request.input.model)
-                  ?? 'GEM_PIX_2',
+                imageModelName: this.resolveImageModel(request),
                 imageAspectRatio: aspectRatio,
                 imageInputs: resolvedImageInputs.map((image) => ({
                   imageInputType: 'IMAGE_INPUT_TYPE_REFERENCE',
@@ -150,7 +150,7 @@ export class GoogleFlowProviderService implements GenerationProvider {
                 structuredPrompt: {
                   parts: [{ text: this.requiredString(request.input.prompt, 'prompt') }],
                 },
-                ...parameters,
+                ...this.publicParameters(parameters),
               },
             ],
           },
@@ -165,7 +165,6 @@ export class GoogleFlowProviderService implements GenerationProvider {
           error,
           imageInputs,
           material,
-          endpointPreset,
         );
         if (!fallbackImageInputs) {
           throw error;
@@ -195,69 +194,20 @@ export class GoogleFlowProviderService implements GenerationProvider {
   private async generateTextToVideo(request: GenerationProviderRequest): Promise<GenerationProviderResult> {
     const material = await this.runtimeMaterial(request, true);
     try {
-      if (this.endpointPreset(request, 'video') === 'navtools') {
-        return await this.generateNavtoolsVideo(request, material, []);
-      }
-
       const config = this.videoConfig(request, 'TEXT_TO_VIDEO');
       const parameters = this.record(request.input.parameters) ?? {};
       const response = await this.withRuntimeInvalidation(material, () => this.postJson<Record<string, unknown>>(
         `${this.apiBase()}/video:batchAsyncGenerateVideoText`,
         {
-          clientContext: {
-            sessionId: `;${Date.now()}`,
-            projectId: config.projectId,
-            tool: 'PINHOLE',
-            userPaygateTier: 'PAYGATE_TIER_TWO',
-            recaptchaToken: material.captchaToken,
+          mediaGenerationContext: {
+            batchId: request.jobCode,
+            audioFailurePreference: 'BLOCK_SILENCED_VIDEOS',
           },
-          requests: [
-            {
-              aspectRatio: config.aspectRatio,
-              metadata: { sceneId: config.sceneId },
-              seed: config.seed,
-              textInput: { prompt: this.requiredString(request.input.prompt, 'prompt') },
-              videoModelKey: config.model,
-              ...parameters,
-            },
-          ],
-        },
-        this.runtimeHeaders(material),
-      ));
-
-      return await this.monitorVideo(response, config.sceneId, material);
-    } finally {
-      this.runtimeMaterialService.releaseRuntimeMaterial(material);
-    }
-  }
-
-  private async generateImageToVideo(request: GenerationProviderRequest): Promise<GenerationProviderResult> {
-    const material = await this.runtimeMaterial(request, true);
-    try {
-      if (this.endpointPreset(request, 'video') === 'navtools') {
-        const uploaded = await this.resolveSingleImageReference(request.input.imageUrl, material, 'navtools', 'imageUrl');
-        return await this.generateNavtoolsVideo(request, material, [uploaded]);
-      }
-
-      const config = this.videoConfig(request, 'IMAGE_TO_VIDEO');
-      const mediaId = (await this.resolveSingleImageReference(
-        request.input.imageUrl,
-        material,
-        'google-labs-v2',
-        'imageUrl',
-      )).mediaId;
-      const endpoint = this.configValue('LANGFLOW_VEO_I2V_ENDPOINT', 'video:batchAsyncGenerateVideoStartImage');
-      const parameters = this.record(request.input.parameters) ?? {};
-
-      const response = await this.withRuntimeInvalidation(material, () => this.postJson<Record<string, unknown>>(
-        `${this.apiBase()}/${endpoint}`,
-        {
-          mediaGenerationContext: { batchId: request.jobCode },
           clientContext: {
+            sessionId: `;${Date.now()}`,
             projectId: config.projectId,
             tool: 'PINHOLE',
-            userPaygateTier: 'PAYGATE_TIER_TWO',
-            sessionId: `;${Date.now()}`,
+            userPaygateTier: this.paygateTier(material),
             recaptchaContext: {
               token: material.captchaToken,
               applicationType: 'RECAPTCHA_APPLICATION_TYPE_WEB',
@@ -266,16 +216,15 @@ export class GoogleFlowProviderService implements GenerationProvider {
           requests: [
             {
               aspectRatio: config.aspectRatio,
-              metadata: { sceneId: config.sceneId },
+              metadata: {},
               seed: config.seed,
-              startImage: { mediaId },
               textInput: {
                 structuredPrompt: {
                   parts: [{ text: this.requiredString(request.input.prompt, 'prompt') }],
                 },
               },
               videoModelKey: config.model,
-              ...parameters,
+              ...this.publicParameters(parameters),
             },
           ],
           useV2ModelConfig: true,
@@ -289,62 +238,167 @@ export class GoogleFlowProviderService implements GenerationProvider {
     }
   }
 
-  private async generateNavtoolsVideo(
-    request: GenerationProviderRequest,
-    material: RuntimeMaterial,
-    imageInputs: UploadedImage[],
-  ): Promise<GenerationProviderResult> {
-    const parameters = this.record(request.input.parameters) ?? {};
-    const response = await this.withRuntimeInvalidation(material, () => this.postJson<Record<string, unknown>>(
-      `${this.apiBase()}/video:batchAsyncGenerateVideo`,
-      {
-        clientContext: {
-          sessionId: this.sessionId(request),
-          projectId: this.projectId(request) ?? this.configValue('LANGFLOW_VEO_NAVTOOLS_PROJECT_ID', request.jobCode),
-        },
-        requests: [
-          {
-            prompt: this.requiredString(request.input.prompt, 'prompt'),
-            imageInputs: this.navtoolsImageInputs(imageInputs),
-            aspectRatio: this.resolveAspectRatioString(request.input.aspectRatio, '16:9'),
-            durationSeconds: this.resolveDurationSeconds(request),
-            quality: this.resolveQuality(request),
-            model: this.resolveNavtoolsVideoModel(request),
-            seed: this.resolveSeed(request.input.seed),
-            recaptchaToken: material.captchaToken,
-            ...this.publicParameters(parameters),
-          },
-        ],
-      },
-      this.runtimeHeaders(material),
-    ));
+  private async generateImageToVideo(request: GenerationProviderRequest): Promise<GenerationProviderResult> {
+    const material = await this.runtimeMaterial(request, true);
+    try {
+      const endImageInput = this.imageToVideoEndImageInput(request);
+      const config = this.videoConfig(request, 'IMAGE_TO_VIDEO', Boolean(endImageInput));
+      const resolvedStartImage = await this.resolveSingleImageReference(
+        request.input.imageUrl,
+        material,
+        'imageUrl',
+      );
+      const resolvedEndImage = endImageInput
+        ? await this.resolveSingleImageReference(endImageInput, material, 'endImageUrl')
+        : null;
+      const endpoint = resolvedEndImage
+        ? this.configValue('LANGFLOW_VEO_I2V_START_END_ENDPOINT', 'video:batchAsyncGenerateVideoStartAndEndImage')
+        : this.configValue('LANGFLOW_VEO_I2V_ENDPOINT', 'video:batchAsyncGenerateVideoStartImage');
+      const parameters = this.record(request.input.parameters) ?? {};
 
-    return this.monitorVideo(response, this.configValue('LANGFLOW_VEO_NAVTOOLS_SCENE_ID', request.jobCode), material);
+      const submitImageVideo = (start: UploadedImage, end: UploadedImage | null) => this.withRuntimeInvalidation(
+        material,
+        () => this.postJson<Record<string, unknown>>(
+          `${this.apiBase()}/${endpoint}`,
+          {
+            mediaGenerationContext: {
+              batchId: request.jobCode,
+              audioFailurePreference: 'BLOCK_SILENCED_VIDEOS',
+            },
+            clientContext: {
+              projectId: this.imageToVideoProjectId(),
+              tool: 'PINHOLE',
+              userPaygateTier: this.paygateTier(material),
+              sessionId: `;${Date.now()}`,
+              recaptchaContext: {
+                token: material.captchaToken,
+                applicationType: 'RECAPTCHA_APPLICATION_TYPE_WEB',
+              },
+            },
+            requests: [
+              {
+                aspectRatio: config.aspectRatio,
+                metadata: {},
+                seed: config.seed,
+                startImage: this.startImagePayload(start),
+                ...(end ? { endImage: this.startImagePayload(end) } : {}),
+                textInput: {
+                  structuredPrompt: {
+                    parts: [{ text: this.requiredString(request.input.prompt, 'prompt') }],
+                  },
+                },
+                videoModelKey: config.model,
+                ...this.publicParameters(parameters),
+              },
+            ],
+            useV2ModelConfig: true,
+          },
+          this.runtimeHeaders(material),
+        ),
+      );
+
+      let response: Record<string, unknown>;
+      try {
+        response = await submitImageVideo(resolvedStartImage, resolvedEndImage);
+      } catch (error) {
+        const fallbackImages = await this.fallbackUploadedReferenceImages(
+          error,
+          [resolvedStartImage, ...(resolvedEndImage ? [resolvedEndImage] : [])],
+          material,
+        );
+        if (!fallbackImages) {
+          throw error;
+        }
+
+        response = await submitImageVideo(fallbackImages[0], fallbackImages[1] ?? null);
+      }
+
+      return await this.monitorVideo(response, config.sceneId, material);
+    } finally {
+      this.runtimeMaterialService.releaseRuntimeMaterial(material);
+    }
+  }
+
+  private async generateReferenceToVideo(request: GenerationProviderRequest): Promise<GenerationProviderResult> {
+    const material = await this.runtimeMaterial(request, true);
+    try {
+      const config = this.videoConfig(request, 'REFERENCE_TO_VIDEO');
+      const referenceImages = await this.resolveReferenceImages(this.referenceImages(request), material);
+      if (referenceImages.length === 0) {
+        throw { errorCode: 'INVALID_INPUT', message: 'referenceImages is required' };
+      }
+      if (referenceImages.length > 3) {
+        throw { errorCode: 'INVALID_INPUT', message: 'referenceImages supports at most 3 assets' };
+      }
+
+      const endpoint = this.configValue('LANGFLOW_VEO_R2V_ENDPOINT', 'video:batchAsyncGenerateVideoReferenceImages');
+      const parameters = this.record(request.input.parameters) ?? {};
+
+      const submitReferenceVideo = (resolvedReferenceImages: UploadedImage[]) =>
+        this.withRuntimeInvalidation(material, () => this.postJson<Record<string, unknown>>(
+          `${this.apiBase()}/${endpoint}`,
+          {
+            mediaGenerationContext: {
+              batchId: request.jobCode,
+              audioFailurePreference: 'BLOCK_SILENCED_VIDEOS',
+            },
+            clientContext: {
+              projectId: this.imageToVideoProjectId(),
+              tool: 'PINHOLE',
+              userPaygateTier: this.paygateTier(material),
+              sessionId: `;${Date.now()}`,
+              recaptchaContext: {
+                token: material.captchaToken,
+                applicationType: 'RECAPTCHA_APPLICATION_TYPE_WEB',
+              },
+            },
+            requests: [
+              {
+                aspectRatio: config.aspectRatio,
+                metadata: {},
+                seed: config.seed,
+                referenceImages: resolvedReferenceImages.map((image) => ({
+                  mediaId: image.mediaId,
+                  imageUsageType: 'IMAGE_USAGE_TYPE_ASSET',
+                })),
+                textInput: {
+                  structuredPrompt: {
+                    parts: [{ text: this.requiredString(request.input.prompt, 'prompt') }],
+                  },
+                },
+                videoModelKey: config.model,
+                ...this.publicParameters(parameters),
+              },
+            ],
+            useV2ModelConfig: true,
+          },
+          this.runtimeHeaders(material),
+        ));
+
+      let response: Record<string, unknown>;
+      try {
+        response = await submitReferenceVideo(referenceImages);
+      } catch (error) {
+        const fallbackImages = await this.fallbackUploadedReferenceImages(error, referenceImages, material);
+        if (!fallbackImages) {
+          throw error;
+        }
+        response = await submitReferenceVideo(fallbackImages);
+      }
+
+      return await this.monitorVideo(response, config.sceneId, material);
+    } finally {
+      this.runtimeMaterialService.releaseRuntimeMaterial(material);
+    }
   }
 
   private async uploadImage(
     imageUrl: string,
     material: RuntimeMaterial,
-    endpointPreset: EndpointPreset,
   ): Promise<UploadedImage> {
     const base64Data = await this.readImageBase64(imageUrl);
-    const response = await this.withRuntimeInvalidation(material, () => {
-      if (endpointPreset === 'navtools') {
-        return this.postJson<Record<string, unknown>>(
-          `${this.apiBase()}/flow/uploadImage`,
-          {
-            clientContext: {
-              projectId: this.imageProjectId(),
-              sessionId: `;${Date.now()}`,
-              tool: 'PINHOLE',
-            },
-            imageBytes: base64Data,
-          },
-          this.runtimeHeaders(material),
-        );
-      }
-
-      return this.postJson<Record<string, unknown>>(
+    const response = await this.withRuntimeInvalidation(material, () => (
+      this.postJson<Record<string, unknown>>(
         `${this.apiBase()}/flow/uploadImage`,
         {
           clientContext: {
@@ -355,8 +409,8 @@ export class GoogleFlowProviderService implements GenerationProvider {
           imageBytes: base64Data,
         },
         this.runtimeHeaders(material),
-      );
-    });
+      )
+    ));
 
     const mediaId = this.findMediaId(response);
     if (!mediaId) {
@@ -372,7 +426,6 @@ export class GoogleFlowProviderService implements GenerationProvider {
   private async resolveReferenceImages(
     referenceImages: ReferenceImageInput[],
     material: RuntimeMaterial,
-    endpointPreset: EndpointPreset,
   ): Promise<UploadedImage[]> {
     const uploaded: UploadedImage[] = [];
     for (const referenceImage of referenceImages) {
@@ -380,6 +433,7 @@ export class GoogleFlowProviderService implements GenerationProvider {
         uploaded.push({
           mediaId: referenceImage.mediaId,
           media: null,
+          cropCoordinates: referenceImage.cropCoordinates,
           directMediaId: true,
           source: referenceImage,
         });
@@ -394,7 +448,8 @@ export class GoogleFlowProviderService implements GenerationProvider {
       }
 
       uploaded.push({
-        ...(await this.uploadImage(referenceImage.url, material, endpointPreset)),
+        ...(await this.uploadImage(referenceImage.url, material)),
+        cropCoordinates: referenceImage.cropCoordinates,
         directMediaId: false,
         source: referenceImage,
       });
@@ -407,7 +462,6 @@ export class GoogleFlowProviderService implements GenerationProvider {
     error: unknown,
     imageInputs: UploadedImage[],
     material: RuntimeMaterial,
-    endpointPreset: EndpointPreset,
   ): Promise<UploadedImage[] | null> {
     if (!this.isReferenceMediaFailure(error)) {
       return null;
@@ -423,7 +477,8 @@ export class GoogleFlowProviderService implements GenerationProvider {
       }
 
       fallbackInputs.push({
-        ...(await this.uploadImage(fallbackUrl, material, endpointPreset)),
+        ...(await this.uploadImage(fallbackUrl, material)),
+        cropCoordinates: imageInput.cropCoordinates ?? imageInput.source?.cropCoordinates ?? null,
         directMediaId: false,
         source: imageInput.source,
       });
@@ -436,7 +491,6 @@ export class GoogleFlowProviderService implements GenerationProvider {
   private async resolveSingleImageReference(
     value: unknown,
     material: RuntimeMaterial,
-    endpointPreset: EndpointPreset,
     fieldName: string,
   ): Promise<UploadedImage> {
     const referenceImage = this.normalizeReferenceImage(value);
@@ -444,7 +498,7 @@ export class GoogleFlowProviderService implements GenerationProvider {
       throw { errorCode: 'INVALID_INPUT', message: `${fieldName} is required` };
     }
 
-    return (await this.resolveReferenceImages([referenceImage], material, endpointPreset))[0];
+    return (await this.resolveReferenceImages([referenceImage], material))[0];
   }
 
   private isReferenceMediaFailure(error: unknown): boolean {
@@ -461,6 +515,7 @@ export class GoogleFlowProviderService implements GenerationProvider {
       message.includes('image_inputs') ||
       message.includes('input image') ||
       message.includes('media not found') ||
+      message.includes('requested entity was not found') ||
       message.includes('media id') ||
       message.includes('invalid argument') ||
       message.includes('cannot find field') ||
@@ -480,6 +535,13 @@ export class GoogleFlowProviderService implements GenerationProvider {
     const referenceEmail = referenceImage.runtimePrincipalEmail?.trim().toLowerCase();
     const materialEmail = material.resolvedEmail?.trim().toLowerCase();
     return Boolean(referenceEmail && materialEmail && referenceEmail === materialEmail);
+  }
+
+  private startImagePayload(image: UploadedImage): Record<string, unknown> {
+    return {
+      mediaId: image.mediaId,
+      ...(image.cropCoordinates ? { cropCoordinates: image.cropCoordinates } : {}),
+    };
   }
 
   private async monitorVideo(
@@ -564,6 +626,15 @@ export class GoogleFlowProviderService implements GenerationProvider {
       browserId: material.browserId,
       runtimePrincipalEmail: material.resolvedEmail,
     };
+  }
+
+  private paygateTier(material: RuntimeMaterial): string {
+    const normalized = material.userPaygateTier?.trim().toUpperCase().replace(/[\s-]+/g, '_');
+    if (!normalized) {
+      return DEFAULT_PAYGATE_TIER;
+    }
+
+    return normalized.startsWith('PAYGATE_TIER_') ? normalized : `PAYGATE_${normalized}`;
   }
 
   private async withRuntimeInvalidation<T>(material: RuntimeMaterial, work: () => Promise<T>): Promise<T> {
@@ -743,6 +814,19 @@ export class GoogleFlowProviderService implements GenerationProvider {
   private mapGoogleError(status: number, responseText: string) {
     const message = this.extractResponseMessage(responseText);
     const normalized = message.toLowerCase();
+    const reasons = this.extractResponseReasons(responseText);
+    const normalizedReasons = reasons.map((reason) => reason.toLowerCase());
+    if (
+      status === 403 &&
+      (normalizedReasons.includes('public_error_unusual_activity') ||
+        normalized.includes('public_error_unusual_activity') ||
+        normalized.includes('unusual activity'))
+    ) {
+      return {
+        errorCode: 'RATE_LIMITED',
+        message: this.messageWithReasons(message, reasons),
+      };
+    }
     if (status === 403 && (normalized.includes('captcha') || normalized.includes('recaptcha'))) {
       return { errorCode: 'FLOW_VEO_CAPTCHA_REJECTED', message };
     }
@@ -757,6 +841,23 @@ export class GoogleFlowProviderService implements GenerationProvider {
     }
 
     return { errorCode: 'PROVIDER_FATAL_ERROR', message };
+  }
+
+  private extractResponseReasons(responseText: string): string[] {
+    try {
+      const payload = JSON.parse(responseText) as Record<string, unknown>;
+      const error = this.record(payload.error);
+      const details = Array.isArray(error?.details) ? error.details : [];
+      return details
+        .map((detail) => this.string(this.record(detail)?.reason))
+        .filter((reason): reason is string => Boolean(reason));
+    } catch {
+      return [];
+    }
+  }
+
+  private messageWithReasons(message: string, reasons: string[]): string {
+    return reasons.length > 0 ? `${message} (${reasons.join(', ')})` : message;
   }
 
   private async readImageBase64(imageUrl: string): Promise<string> {
@@ -775,104 +876,28 @@ export class GoogleFlowProviderService implements GenerationProvider {
     return Buffer.from(await response.arrayBuffer()).toString('base64');
   }
 
-  private endpointPreset(request: GenerationProviderRequest, kind: 'image' | 'video'): EndpointPreset {
-    const parameters = this.record(request.input.parameters);
-    const raw = this.optionalString(request.input.endpointPreset)
-      ?? this.optionalString(parameters?.endpointPreset)
-      ?? this.optionalString(parameters?.providerPreset)
-      ?? this.configValue(
-        kind === 'image' ? 'LANGFLOW_VEO_IMAGE_ENDPOINT_PRESET' : 'LANGFLOW_VEO_VIDEO_ENDPOINT_PRESET',
-        'google-labs-v2',
-      );
-    const normalized = raw.toLowerCase().replace(/_/g, '-');
-    return normalized === 'navtools' ? 'navtools' : 'google-labs-v2';
-  }
-
-  private sandboxEndpoint(endpoint: string): string {
-    return endpoint.startsWith(':') ? `${this.apiBase()}${endpoint}` : `${this.apiBase()}/${endpoint.replace(/^\/+/, '')}`;
-  }
-
-  private sessionId(request: GenerationProviderRequest): string {
-    const parameters = this.record(request.input.parameters);
-    return this.optionalString(request.input.sessionId)
-      ?? this.optionalString(parameters?.sessionId)
-      ?? `;${Date.now()}`;
-  }
-
-  private projectId(request: GenerationProviderRequest): string | null {
-    const parameters = this.record(request.input.parameters);
-    return this.optionalString(request.input.projectId) ?? this.optionalString(parameters?.projectId);
-  }
-
-  private navtoolsImageInputs(uploaded: UploadedImage[]): Record<string, unknown>[] {
-    return uploaded.map((image) => image.media ?? { mediaId: image.mediaId });
-  }
-
   private resolveImageModel(request: GenerationProviderRequest): string {
     const parameters = this.record(request.input.parameters);
     const raw = this.optionalString(request.input.imageModel)
       ?? this.optionalString(request.input.model)
       ?? this.optionalString(parameters?.imageModel)
-      ?? this.optionalString(parameters?.model)
-      ?? 'Nano Banana 2';
-    return IMAGE_MODEL_FALLBACK[raw] ?? raw;
-  }
-
-  private resolveAspectRatioString(raw: unknown, fallback: string): string {
-    if (typeof raw === 'string' && raw.trim()) {
-      const value = raw.trim().toUpperCase();
-      if (value === 'VIDEO_ASPECT_RATIO_PORTRAIT' || value === 'IMAGE_ASPECT_RATIO_PORTRAIT' || value === 'PORTRAIT') {
-        return '9:16';
-      }
-      if (value === 'VIDEO_ASPECT_RATIO_LANDSCAPE' || value === 'IMAGE_ASPECT_RATIO_LANDSCAPE' || value === 'LANDSCAPE') {
-        return '16:9';
-      }
-      return raw.trim();
+      ?? this.optionalString(parameters?.model);
+    if (!raw) {
+      return this.configValue('LANGFLOW_VEO_IMAGE_MODEL_DEFAULT', IMAGE_MODEL_DEFAULT);
     }
 
-    return fallback;
+    const configured = IMAGE_MODEL_CONFIG[raw.trim()];
+    return configured ? this.configValue(configured.envKey, configured.fallback) : raw;
   }
 
-  private resolveDurationSeconds(request: GenerationProviderRequest): number {
-    const parameters = this.record(request.input.parameters);
-    const raw = request.input.durationSeconds ?? parameters?.durationSeconds ?? parameters?.duration;
-    const duration = Number(raw);
-    return Number.isInteger(duration) && duration > 0 ? Math.min(duration, 60) : 8;
-  }
-
-  private resolveQuality(request: GenerationProviderRequest): string {
-    const parameters = this.record(request.input.parameters);
-    return this.optionalString(request.input.quality) ?? this.optionalString(parameters?.quality) ?? '720p';
-  }
-
-  private resolveNavtoolsVideoModel(request: GenerationProviderRequest): string {
-    const parameters = this.record(request.input.parameters);
-    const explicit = this.optionalString(request.input.model) ?? this.optionalString(parameters?.model);
-    if (explicit) {
-      return explicit;
-    }
-
-    const tier = this.modelTier(request);
-    switch (tier) {
-      case 'quality':
-        return 'veo-3.1-quality';
-      case 'lite':
-        return 'veo-3.1-lite';
-      case 'lite-lower-priority':
-        return 'veo-3.1-lite-low-priority';
-      case 'fast-lower-priority':
-        return 'veo-3.1-fast-lower-priority';
-      case 'fast':
-      default:
-        return 'veo-3.1-fast';
-    }
-  }
 
   private publicParameters(parameters: Record<string, unknown>): Record<string, unknown> {
     const reserved = new Set([
       'duration',
       'durationSeconds',
       'endpointPreset',
+      'endImage',
+      'endImageUrl',
       'imageModel',
       'model',
       'modelTier',
@@ -880,19 +905,25 @@ export class GoogleFlowProviderService implements GenerationProvider {
       'providerPreset',
       'quality',
       'sessionId',
+      'startImage',
+      'startImageUrl',
     ]);
     return Object.fromEntries(Object.entries(parameters).filter(([key]) => !reserved.has(key)));
   }
 
-  private videoConfig(request: GenerationProviderRequest, operationCode: 'TEXT_TO_VIDEO' | 'IMAGE_TO_VIDEO') {
+  private videoConfig(
+    request: GenerationProviderRequest,
+    operationCode: VideoOperation,
+    hasEndImage = false,
+  ) {
     const aspectRatio = this.resolveVideoAspectRatio(request.input.aspectRatio);
     const isPortrait = aspectRatio === 'VIDEO_ASPECT_RATIO_PORTRAIT';
     return {
       aspectRatio,
-      model: this.resolveVideoModelForRequest(request, operationCode, isPortrait),
+      model: this.resolveVideoModelForRequest(request, operationCode, isPortrait, hasEndImage),
       projectId: this.configValue(
-        isPortrait ? 'LANGFLOW_VEO_PORTRAIT_PROJECT_ID' : 'LANGFLOW_VEO_LANDSCAPE_PROJECT_ID',
-        isPortrait ? PORTRAIT_PROJECT_ID_DEFAULT : LANDSCAPE_PROJECT_ID_DEFAULT,
+        this.videoProjectIdEnvKey(operationCode, isPortrait),
+        this.videoProjectIdFallback(operationCode, isPortrait),
       ),
       sceneId: this.configValue(
         isPortrait ? 'LANGFLOW_VEO_PORTRAIT_SCENE_ID' : 'LANGFLOW_VEO_LANDSCAPE_SCENE_ID',
@@ -902,28 +933,51 @@ export class GoogleFlowProviderService implements GenerationProvider {
     };
   }
 
-  private resolveVideoModel(operationCode: 'TEXT_TO_VIDEO' | 'IMAGE_TO_VIDEO', isPortrait: boolean): string {
+  private resolveVideoModel(operationCode: VideoOperation, isPortrait: boolean): string {
     if (operationCode === 'TEXT_TO_VIDEO') {
       return this.configValue(
         isPortrait ? 'LANGFLOW_VEO_MODEL_T2V_PORTRAIT' : 'LANGFLOW_VEO_MODEL_T2V_LANDSCAPE',
-        isPortrait ? 'veo_3_1_t2v_fast_portrait_ultra_relaxed' : 'veo_3_1_t2v_fast_ultra',
+        isPortrait ? 'veo_3_1_t2v_fast_portrait_ultra' : 'veo_3_1_t2v_fast_ultra',
+      );
+    }
+    if (operationCode === 'REFERENCE_TO_VIDEO') {
+      return this.configValue(
+        isPortrait ? 'LANGFLOW_VEO_MODEL_R2V_PORTRAIT' : 'LANGFLOW_VEO_MODEL_R2V_LANDSCAPE',
+        isPortrait ? 'veo_3_1_r2v_fast_portrait' : 'veo_3_1_r2v_fast_landscape',
       );
     }
 
     return this.configValue(
       isPortrait ? 'LANGFLOW_VEO_MODEL_I2V_PORTRAIT' : 'LANGFLOW_VEO_MODEL_I2V_LANDSCAPE',
-      isPortrait ? 'veo_3_1_i2v_s_fast_portrait_ultra_relaxed' : 'veo_3_1_i2v_s_fast_ultra_relaxed',
+      isPortrait ? 'veo_3_1_i2v_s_fast_portrait' : 'veo_3_1_i2v_s_fast_ultra_relaxed',
     );
+  }
+
+  private videoProjectIdEnvKey(operationCode: VideoOperation, isPortrait: boolean): string {
+    if (operationCode === 'TEXT_TO_VIDEO') {
+      return isPortrait ? 'LANGFLOW_VEO_T2V_PORTRAIT_PROJECT_ID' : 'LANGFLOW_VEO_T2V_LANDSCAPE_PROJECT_ID';
+    }
+
+    return isPortrait ? 'LANGFLOW_VEO_PORTRAIT_PROJECT_ID' : 'LANGFLOW_VEO_LANDSCAPE_PROJECT_ID';
+  }
+
+  private videoProjectIdFallback(operationCode: VideoOperation, isPortrait: boolean): string {
+    if (operationCode === 'TEXT_TO_VIDEO') {
+      return TEXT_TO_VIDEO_PROJECT_ID_DEFAULT;
+    }
+
+    return isPortrait ? PORTRAIT_PROJECT_ID_DEFAULT : LANDSCAPE_PROJECT_ID_DEFAULT;
   }
 
   private resolveVideoModelForRequest(
     request: GenerationProviderRequest,
-    operationCode: 'TEXT_TO_VIDEO' | 'IMAGE_TO_VIDEO',
+    operationCode: VideoOperation,
     isPortrait: boolean,
+    hasEndImage = false,
   ): string {
     const explicit = this.optionalString(request.input.model);
     if (explicit) {
-      return explicit;
+      return this.resolveVideoDisplayModel(explicit, operationCode, isPortrait, hasEndImage) ?? explicit;
     }
 
     const tier = this.modelTier(request);
@@ -931,8 +985,68 @@ export class GoogleFlowProviderService implements GenerationProvider {
       return this.resolveVideoModel(operationCode, isPortrait);
     }
 
+    return this.resolveVideoTierModel(tier, operationCode, isPortrait, hasEndImage);
+  }
+
+  private resolveVideoTierModel(
+    tier: VideoTier,
+    operationCode: VideoOperation,
+    isPortrait: boolean,
+    hasEndImage = false,
+  ): string {
+    if (operationCode === 'IMAGE_TO_VIDEO' && hasEndImage && tier === 'lite') {
+      return this.configValue('LANGFLOW_VEO_MODEL_I2V_INTERPOLATION_LITE', 'veo_3_1_interpolation_lite');
+    }
+
+    return this.configValue(
+      this.videoTierModelEnvKey(tier, operationCode, isPortrait),
+      this.videoTierModelFallback(tier, operationCode, isPortrait),
+    );
+  }
+
+  private resolveVideoDisplayModel(
+    raw: string,
+    operationCode: VideoOperation,
+    isPortrait: boolean,
+    hasEndImage = false,
+  ): string | null {
+    const normalized = raw.trim().toLowerCase().replace(/\s+/g, ' ');
+    if (normalized === 'veo 3.1 - fast' || normalized === 'veo 3.1 fast') {
+      return this.resolveVideoTierModel('fast', operationCode, isPortrait, hasEndImage);
+    }
+    if (normalized === 'veo 3.1 - quality' || normalized === 'veo 3.1 quality') {
+      return this.resolveVideoTierModel('quality', operationCode, isPortrait, hasEndImage);
+    }
+    if (normalized === 'veo 3.1 - lite' || normalized === 'veo 3.1 lite') {
+      return this.resolveVideoTierModel('lite', operationCode, isPortrait, hasEndImage);
+    }
+    return null;
+  }
+
+  private videoOperationPrefix(operationCode: VideoOperation): string {
+    if (operationCode === 'TEXT_TO_VIDEO') {
+      return 't2v';
+    }
+    return operationCode === 'REFERENCE_TO_VIDEO' ? 'r2v' : 'i2v_s';
+  }
+
+  private videoOperationEnvPrefix(operationCode: VideoOperation): string {
+    if (operationCode === 'TEXT_TO_VIDEO') {
+      return 'T2V';
+    }
+    return operationCode === 'REFERENCE_TO_VIDEO' ? 'R2V' : 'I2V';
+  }
+
+  private videoTierModelEnvKey(tier: VideoTier, operationCode: VideoOperation, isPortrait: boolean): string {
+    const operation = this.videoOperationEnvPrefix(operationCode);
+    const tierSuffix = VIDEO_TIER_ENV_SUFFIX[tier];
+    const orientation = isPortrait ? 'PORTRAIT' : 'LANDSCAPE';
+    return `LANGFLOW_VEO_MODEL_${operation}_${tierSuffix}_${orientation}`;
+  }
+
+  private videoTierModelFallback(tier: VideoTier, operationCode: VideoOperation, isPortrait: boolean): string {
     const orientation = isPortrait ? 'portrait' : 'landscape';
-    const operationPrefix = operationCode === 'TEXT_TO_VIDEO' ? 't2v' : 'i2v_s';
+    const operationPrefix = this.videoOperationPrefix(operationCode);
     if (tier === 'quality') {
       return `veo_3_1_${operationPrefix}_${orientation}`;
     }
@@ -945,15 +1059,30 @@ export class GoogleFlowProviderService implements GenerationProvider {
     if (tier === 'fast-lower-priority') {
       return operationCode === 'TEXT_TO_VIDEO'
         ? (isPortrait ? 'veo_3_1_t2v_fast_portrait_ultra_relaxed' : 'veo_3_1_t2v_fast_ultra_relaxed')
-        : (isPortrait ? 'veo_3_1_i2v_s_fast_portrait_ultra_relaxed' : 'veo_3_1_i2v_s_fast_ultra_relaxed');
+        : this.videoFastModelFallback(operationCode, isPortrait);
     }
 
     return operationCode === 'TEXT_TO_VIDEO'
-      ? (isPortrait ? 'veo_3_1_t2v_fast_portrait_ultra_relaxed' : 'veo_3_1_t2v_fast_ultra')
-      : (isPortrait ? 'veo_3_1_i2v_s_fast_portrait_ultra_relaxed' : 'veo_3_1_i2v_s_fast_ultra_relaxed');
+      ? (isPortrait ? 'veo_3_1_t2v_fast_portrait_ultra' : 'veo_3_1_t2v_fast_ultra')
+      : this.videoFastModelFallback(operationCode, isPortrait);
   }
 
-  private modelTier(request: GenerationProviderRequest): string | null {
+  private resolveVideoFastModel(operationCode: VideoOperation, isPortrait: boolean): string {
+    return this.configValue(
+      this.videoTierModelEnvKey('fast', operationCode, isPortrait),
+      this.videoFastModelFallback(operationCode, isPortrait),
+    );
+  }
+
+  private videoFastModelFallback(operationCode: VideoOperation, isPortrait: boolean): string {
+    if (operationCode === 'REFERENCE_TO_VIDEO') {
+      return isPortrait ? 'veo_3_1_r2v_fast_portrait' : 'veo_3_1_r2v_fast_landscape';
+    }
+
+    return isPortrait ? 'veo_3_1_i2v_s_fast_portrait' : 'veo_3_1_i2v_s_fast_ultra_relaxed';
+  }
+
+  private modelTier(request: GenerationProviderRequest): VideoTier | null {
     const parameters = this.record(request.input.parameters);
     const raw = this.optionalString(request.input.modelTier) ?? this.optionalString(parameters?.modelTier);
     if (!raw) {
@@ -961,9 +1090,13 @@ export class GoogleFlowProviderService implements GenerationProvider {
     }
 
     const normalized = raw.toLowerCase().replace(/_/g, '-');
-    return ['quality', 'fast', 'lite', 'fast-lower-priority', 'lite-lower-priority'].includes(normalized)
+    return this.isVideoTier(normalized)
       ? normalized
       : null;
+  }
+
+  private isVideoTier(value: string): value is VideoTier {
+    return ['quality', 'fast', 'lite', 'fast-lower-priority', 'lite-lower-priority'].includes(value);
   }
 
   private resolveVideoAspectRatio(raw: unknown): VideoAspectRatio {
@@ -1009,9 +1142,12 @@ export class GoogleFlowProviderService implements GenerationProvider {
 
     return {
       operationName: generationName,
-      sceneId: fallbackSceneId,
-      status: this.string(generation?.status) ?? this.string(generation?.state) ?? 'RUNNING',
-      pollKind: 'generationIds',
+      sceneId: this.string(generation?.sceneId) ?? '',
+      status: this.string(generation?.status)
+        ?? this.string(this.record(this.record(generation?.mediaMetadata)?.mediaStatus)?.mediaGenerationStatus)
+        ?? this.string(generation?.state)
+        ?? 'RUNNING',
+      pollKind: 'operations',
     };
   }
 
@@ -1197,12 +1333,22 @@ export class GoogleFlowProviderService implements GenerationProvider {
       .filter((value): value is ReferenceImageInput => Boolean(value));
   }
 
+  private imageToVideoEndImageInput(request: GenerationProviderRequest): unknown {
+    const direct = request.input.endImageUrl ?? request.input.endImage;
+    if (direct) {
+      return direct;
+    }
+
+    return this.referenceImages(request)[1] ?? null;
+  }
+
   private normalizeReferenceImage(value: unknown): ReferenceImageInput | null {
     if (typeof value === 'string') {
       const url = value.trim();
       return url ? {
         url,
         mediaId: null,
+        cropCoordinates: null,
         runtimeSourceKey: null,
         runtimePrincipalEmail: null,
         browserId: null,
@@ -1226,6 +1372,8 @@ export class GoogleFlowProviderService implements GenerationProvider {
       ?? this.optionalString(record.providerRequestId)
       ?? this.optionalString(output?.providerMediaId)
       ?? this.optionalString(output?.providerRequestId);
+    const cropCoordinates = this.cropCoordinates(record.cropCoordinates)
+      ?? this.cropCoordinates(output?.cropCoordinates);
     const runtimeSourceKey = this.optionalString(record.runtimeSourceKey)
       ?? this.optionalString(runtime?.runtimeSourceKey)
       ?? this.optionalString(output?.runtimeSourceKey);
@@ -1248,10 +1396,26 @@ export class GoogleFlowProviderService implements GenerationProvider {
     return {
       url,
       mediaId,
+      cropCoordinates,
       runtimeSourceKey,
       runtimePrincipalEmail,
       browserId,
     };
+  }
+
+  private cropCoordinates(value: unknown): CropCoordinates | null {
+    const record = this.record(value);
+    const top = this.finiteNumber(record?.top);
+    const left = this.finiteNumber(record?.left);
+    const bottom = this.finiteNumber(record?.bottom);
+    const right = this.finiteNumber(record?.right);
+    return top === null || left === null || bottom === null || right === null
+      ? null
+      : { top, left, bottom, right };
+  }
+
+  private finiteNumber(value: unknown): number | null {
+    return typeof value === 'number' && Number.isFinite(value) ? value : null;
   }
 
   private string(value: unknown): string | null {
@@ -1276,6 +1440,10 @@ export class GoogleFlowProviderService implements GenerationProvider {
 
   private imageProjectId(): string {
     return this.configValue('LANGFLOW_VEO_IMAGE_PROJECT_ID', IMAGE_PROJECT_ID_DEFAULT);
+  }
+
+  private imageToVideoProjectId(): string {
+    return this.configValue('LANGFLOW_VEO_I2V_PROJECT_ID', this.imageProjectId());
   }
 
   private positiveInteger(key: string, fallback: number): number {

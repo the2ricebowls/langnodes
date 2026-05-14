@@ -21,6 +21,12 @@ export type VeoReferenceImageInput = string | {
   mediaId?: string;
   providerMediaId?: string;
   providerRequestId?: string;
+  cropCoordinates?: {
+    top?: number;
+    left?: number;
+    bottom?: number;
+    right?: number;
+  };
   runtimeSourceKey?: string;
   runtimePrincipalEmail?: string;
   browserId?: string;
@@ -35,6 +41,12 @@ export type VeoReferenceImageInput = string | {
     mediaUrl?: string;
     providerMediaId?: string;
     providerRequestId?: string;
+    cropCoordinates?: {
+      top?: number;
+      left?: number;
+      bottom?: number;
+      right?: number;
+    };
     runtimeSourceKey?: string;
     runtimePrincipalEmail?: string;
     browserId?: string;
@@ -66,8 +78,25 @@ export class CreateVeo3NodeGenerationDto {
   imageMode?: 'text-to-image' | 'reference-to-image' | 'TEXT_TO_IMAGE' | 'REFERENCE_TO_IMAGE';
 
   @IsOptional()
-  @IsIn(['text-to-video', 'image-to-video', 'TEXT_TO_VIDEO', 'IMAGE_TO_VIDEO'])
-  videoMode?: 'text-to-video' | 'image-to-video' | 'TEXT_TO_VIDEO' | 'IMAGE_TO_VIDEO';
+  @IsIn([
+    'text-to-video',
+    'image-to-video',
+    'reference-to-video',
+    'components-to-video',
+    'TEXT_TO_VIDEO',
+    'IMAGE_TO_VIDEO',
+    'REFERENCE_TO_VIDEO',
+    'COMPONENTS_TO_VIDEO',
+  ])
+  videoMode?:
+    | 'text-to-video'
+    | 'image-to-video'
+    | 'reference-to-video'
+    | 'components-to-video'
+    | 'TEXT_TO_VIDEO'
+    | 'IMAGE_TO_VIDEO'
+    | 'REFERENCE_TO_VIDEO'
+    | 'COMPONENTS_TO_VIDEO';
 
   @IsOptional()
   @IsString()
@@ -78,10 +107,6 @@ export class CreateVeo3NodeGenerationDto {
   @IsString()
   @MaxLength(40)
   aspectRatio?: string;
-
-  @IsOptional()
-  @IsIn(['google-labs-v2', 'navtools', 'GOOGLE_LABS_V2', 'NAVTOOLS'])
-  endpointPreset?: 'google-labs-v2' | 'navtools' | 'GOOGLE_LABS_V2' | 'NAVTOOLS';
 
   @IsOptional()
   @IsIn([

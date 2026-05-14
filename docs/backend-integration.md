@@ -64,7 +64,7 @@ Expected waiting states:
 - `QUEUED`: accepted and not yet claimed by a worker slot. This is also where overflow waits when a user has more jobs than available runtime slots.
 - `RUNNING`: currently using, or trying to acquire, a runtime.
 - `RETRYING` with `RUNTIME_CAPACITY_UNAVAILABLE`: a claimed job could not acquire runtime material because capacity disappeared or became stale.
-- `RETRYING` with `RATE_LIMITED`: Google/Flow returned 429 or quota/high-traffic response.
+- `RETRYING` with `RATE_LIMITED`: Google/Flow returned 429, quota/high-traffic, or `PUBLIC_ERROR_UNUSUAL_ACTIVITY`. This means wait/cooldown; do not treat it as a bad payload.
 - `RETRYING` with `TOKEN_ACQUISITION_FAILED`: captcha token was not returned in time.
 
 Terminal states:
@@ -124,7 +124,6 @@ Synchronous node:
   "mode": "video",
   "videoMode": "image-to-video",
   "prompt": "Animate this frame with a slow push-in.",
-  "endpointPreset": "google-labs-v2",
   "modelTier": "fast",
   "aspectRatio": "16:9",
   "referenceImages": ["data:image/png;base64,..."],
@@ -169,6 +168,51 @@ Passing a previous image job to a later image/video node:
 ```
 
 The provider node tries `providerMediaId` directly first, even when the later job is assigned to a different Flow account/runtime. If Google rejects the direct media reference and `mediaUrl` is present, the provider node downloads that URL, uploads it into the selected runtime account, and retries with the new upload id. Backend should keep both `output.providerMediaId` and `output.mediaUrl`; passing only a media id is faster when it works, but gives the provider no fallback if Google later rejects that id.
+
+For image-to-video, the first `referenceImages` item is sent as `startImage`. If a second item is present, it is sent as `endImage` and the server uses the Flow start+end-image endpoint:
+
+```json
+{
+  "ownerUserId": "backend-user-123",
+  "mode": "video",
+  "videoMode": "image-to-video",
+  "model": "Veo 3.1 - Lite",
+  "prompt": "Animate from this start frame to this end frame.",
+  "aspectRatio": "9:16",
+  "referenceImages": [
+    {
+      "providerMediaId": "<start-frame-media-id>",
+      "cropCoordinates": { "top": 0, "left": 0, "bottom": 1, "right": 1 }
+    },
+    {
+      "providerMediaId": "<end-frame-media-id>",
+      "cropCoordinates": { "top": 0, "left": 0, "bottom": 1, "right": 1 }
+    }
+  ],
+  "wait": true,
+  "timeoutMs": 900000
+}
+```
+
+For component/reference video, set `videoMode` to `reference-to-video` or `components-to-video`. The server accepts 1-3 `referenceImages` and sends them as Flow asset images:
+
+```json
+{
+  "ownerUserId": "backend-user-123",
+  "mode": "video",
+  "videoMode": "reference-to-video",
+  "model": "Veo 3.1 - Fast",
+  "prompt": "Make the subjects move together.",
+  "aspectRatio": "9:16",
+  "referenceImages": [
+    { "providerMediaId": "<asset-media-id-1>" },
+    { "providerMediaId": "<asset-media-id-2>" },
+    { "providerMediaId": "<asset-media-id-3>" }
+  ],
+  "wait": true,
+  "timeoutMs": 900000
+}
+```
 
 Then poll:
 

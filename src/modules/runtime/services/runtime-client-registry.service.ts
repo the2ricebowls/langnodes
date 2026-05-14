@@ -26,6 +26,7 @@ export interface RuntimeCapacitySummary {
     ownerUserId: string;
     browserId: string;
     loggedInEmail: string | null;
+    userPaygateTier: string | null;
     lastSeenAt: string;
     cooldownUntil: string | null;
     cooldownReason: string | null;
@@ -46,6 +47,7 @@ export interface RuntimeDiagnostics {
     ownerUserId: string;
     browserId: string;
     loggedInEmail: string | null;
+    userPaygateTier: string | null;
     pageUrl: string | null;
     lastSeenAt: string;
     ageMs: number;
@@ -176,6 +178,7 @@ export class RuntimeClientRegistryService {
         ownerUserId: client.ownerUserId,
         browserId: client.browserId,
         loggedInEmail: client.snapshot.loggedInEmail ?? null,
+        userPaygateTier: client.snapshot.userPaygateTier ?? null,
         lastSeenAt: client.lastSeenAt,
         cooldownUntil: client.cooldownUntil,
         cooldownReason: client.cooldownReason,
@@ -215,6 +218,7 @@ export class RuntimeClientRegistryService {
         ownerUserId: client.ownerUserId,
         browserId: client.browserId,
         loggedInEmail: client.snapshot.loggedInEmail ?? null,
+        userPaygateTier: client.snapshot.userPaygateTier ?? null,
         pageUrl: client.snapshot.pageUrl ?? null,
         lastSeenAt: client.lastSeenAt,
         ageMs,

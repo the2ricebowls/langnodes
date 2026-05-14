@@ -10,6 +10,7 @@ export interface RuntimeSnapshot {
   maxConcurrentJobs?: number | null;
   pageUrl?: string | null;
   userAgent?: string | null;
+  userPaygateTier?: string | null;
 }
 
 export interface RuntimeClientRecord {

@@ -9,4 +9,5 @@ export interface RuntimeMaterial {
   resolvedEmail: string | null;
   runtimeSourceKey: string;
   userAgent?: string | null;
+  userPaygateTier: string;
 }

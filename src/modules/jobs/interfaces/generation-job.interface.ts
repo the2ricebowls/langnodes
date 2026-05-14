@@ -1,7 +1,8 @@
 export type GenerationOperationCode =
   | 'IMAGE_TEXT_TO_IMAGE'
   | 'VIDEO_TEXT_TO_VIDEO'
-  | 'VIDEO_IMAGE_TO_VIDEO';
+  | 'VIDEO_IMAGE_TO_VIDEO'
+  | 'VIDEO_REFERENCE_TO_VIDEO';
 
 export type GenerationJobStatusCode =
   | 'QUEUED'

@@ -4,6 +4,8 @@ import { RuntimeClientRecord } from '../interfaces/runtime-client.interface';
 import { RuntimeMaterial } from '../interfaces/runtime-material.interface';
 import { RuntimeClientRegistryService } from './runtime-client-registry.service';
 
+const DEFAULT_PAYGATE_TIER = 'PAYGATE_TIER_TWO';
+
 @Injectable()
 export class RuntimeMaterialService {
   constructor(
@@ -54,6 +56,7 @@ export class RuntimeMaterialService {
         resolvedEmail: client.snapshot.loggedInEmail ?? null,
         runtimeSourceKey: client.runtimeSourceKey,
         userAgent: client.snapshot.userAgent ?? null,
+        userPaygateTier: this.normalizePaygateTier(client.snapshot.userPaygateTier),
       };
     } catch (error) {
       this.registry.decrementInFlight(client.runtimeSourceKey);
@@ -125,5 +128,14 @@ export class RuntimeMaterialService {
     return this.configService.get<string>('LANGFLOW_VEO_RUNTIME_SCOPE_MODE')?.trim().toLowerCase() === 'shared'
       ? 'shared'
       : 'owner';
+  }
+
+  private normalizePaygateTier(rawValue?: string | null): string {
+    const normalized = rawValue?.trim().toUpperCase().replace(/[\s-]+/g, '_');
+    if (!normalized) {
+      return DEFAULT_PAYGATE_TIER;
+    }
+
+    return normalized.startsWith('PAYGATE_TIER_') ? normalized : `PAYGATE_${normalized}`;
   }
 }

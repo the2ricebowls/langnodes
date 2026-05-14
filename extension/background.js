@@ -2,10 +2,12 @@ importScripts('runtime-api-response.js', 'socket.io.min.js');
 
 const DEFAULT_SERVER_URL = 'http://localhost:4010';
 const LABS_URL_FALLBACK = 'https://labs.google/fx/tools/flow';
+const CREDITS_API_KEY = 'AIzaSyBtrm0o5ab1c-Ec8ZuLcGt3oJAA5VWt3pY';
 const DEFAULT_SETTINGS = {
   autoReload: true,
   reloadIntervalSeconds: 120
 };
+const DEFAULT_PAYGATE_TIER = 'PAYGATE_TIER_TWO';
 const CAPTURED_HEADER_NAMES = new Set([
   'authorization',
   'sec-ch-ua',
@@ -33,8 +35,11 @@ const STORAGE_KEYS = {
 };
 
 let socket = null;
+let socketServerUrl = null;
+let socketDeviceToken = null;
 let latestHeaders = {};
 const capturedStateByTabId = new Map();
+const paygateTierByAccountKey = new Map();
 
 chrome.webRequest.onBeforeSendHeaders.addListener(
   storeCapturedHeaders,
@@ -98,14 +103,21 @@ async function connectRuntime() {
     return { ok: false, errorCode: 'DEVICE_TOKEN_REQUIRED' };
   }
 
-  if (socket?.connected) {
-    return { ok: true, connected: true };
+  if (socket && socketServerUrl === serverUrl && socketDeviceToken === deviceToken) {
+    return { ok: true, connected: Boolean(socket.connected) };
+  }
+
+  if (socket) {
+    socket.disconnect();
+    socket = null;
   }
 
   socket = io(serverUrl, {
     auth: { deviceToken },
     transports: ['websocket']
   });
+  socketServerUrl = serverUrl;
+  socketDeviceToken = deviceToken;
 
   socket.on('connect', async () => {
     const currentBrowserId = await browserId();
@@ -130,6 +142,20 @@ async function connectRuntime() {
   });
 
   return { ok: true, connected: true };
+}
+
+async function ensureRuntimeConnection() {
+  const values = await chrome.storage.local.get([STORAGE_KEYS.deviceToken]);
+  if (!values[STORAGE_KEYS.deviceToken]) {
+    return { ok: false, errorCode: 'DEVICE_TOKEN_REQUIRED' };
+  }
+
+  return connectRuntime();
+}
+
+async function bootRuntime() {
+  await createReloadAlarm();
+  await ensureRuntimeConnection();
 }
 
 async function getSettings() {
@@ -214,6 +240,8 @@ async function clearRuntimeDevice() {
   if (socket) {
     socket.disconnect();
     socket = null;
+    socketServerUrl = null;
+    socketDeviceToken = null;
   }
   await chrome.storage.local.remove([
     STORAGE_KEYS.deviceBrowserId,
@@ -252,6 +280,8 @@ async function exchangePairingCode(input) {
   if (socket) {
     socket.disconnect();
     socket = null;
+    socketServerUrl = null;
+    socketDeviceToken = null;
   }
   await chrome.storage.local.set({
     [STORAGE_KEYS.deviceBrowserId]: device.browserId || currentBrowserId,
@@ -276,6 +306,8 @@ async function publishSnapshot(payload, tab) {
   const accessToken = String(payload?.accessToken || '').trim()
     || String(headers.authorization || '').replace(/^Bearer\s+/i, '');
   const pageUrl = tab?.url || payload?.pageUrl || LABS_URL_FALLBACK;
+  const accountKey = paygateAccountKey(payload, currentBrowserId);
+  const userPaygateTier = await resolvePaygateTier(accessToken, accountKey);
 
   const snapshot = {
     runtimeSourceKey: currentBrowserId,
@@ -286,6 +318,7 @@ async function publishSnapshot(payload, tab) {
     cookieValue: await readGoogleCookie(pageUrl),
     accessToken,
     headers,
+    userPaygateTier,
     maxConcurrentJobs: Number.isInteger(maxConcurrentJobs) && maxConcurrentJobs > 0
       ? Math.min(maxConcurrentJobs, 4)
       : 4,
@@ -402,6 +435,54 @@ function clampReloadInterval(rawValue) {
   return Math.max(30, Math.min(600, Number(rawValue || DEFAULT_SETTINGS.reloadIntervalSeconds)));
 }
 
+async function resolvePaygateTier(accessToken, accountKey) {
+  if (paygateTierByAccountKey.has(accountKey)) {
+    return paygateTierByAccountKey.get(accountKey);
+  }
+  if (!accessToken) {
+    return DEFAULT_PAYGATE_TIER;
+  }
+
+  const credits = await fetchCredits(accessToken).catch(() => null);
+  const tier = normalizePaygateTier(credits?.userPaygateTier);
+  paygateTierByAccountKey.set(accountKey, tier);
+  return tier;
+}
+
+async function fetchCredits(accessToken) {
+  const response = await fetch(`https://aisandbox-pa.googleapis.com/v1/credits?key=${CREDITS_API_KEY}`, {
+    method: 'GET',
+    headers: {
+      accept: 'application/json',
+      authorization: `Bearer ${accessToken}`
+    }
+  });
+
+  if (!response.ok) {
+    return null;
+  }
+
+  return response.json();
+}
+
+function paygateAccountKey(payload, fallbackKey) {
+  const email = typeof payload?.loggedInEmail === 'string' ? payload.loggedInEmail.trim().toLowerCase() : '';
+  return email || fallbackKey;
+}
+
+function normalizePaygateTier(rawValue) {
+  if (typeof rawValue !== 'string') {
+    return DEFAULT_PAYGATE_TIER;
+  }
+
+  const normalized = rawValue.trim().toUpperCase().replace(/[\s-]+/g, '_');
+  if (!normalized) {
+    return DEFAULT_PAYGATE_TIER;
+  }
+
+  return normalized.startsWith('PAYGATE_TIER_') ? normalized : `PAYGATE_${normalized}`;
+}
+
 chrome.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name === 'autoReload') {
     reloadRuntimeTabs().catch(() => null);
@@ -409,7 +490,11 @@ chrome.alarms.onAlarm.addListener((alarm) => {
 });
 
 chrome.runtime.onInstalled.addListener(() => {
-  createReloadAlarm().catch(() => null);
+  bootRuntime().catch(() => null);
 });
 
-createReloadAlarm().catch(() => null);
+chrome.runtime.onStartup.addListener(() => {
+  ensureRuntimeConnection().catch(() => null);
+});
+
+bootRuntime().catch(() => null);

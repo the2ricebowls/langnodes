@@ -1,5 +1,9 @@
 const MESSAGE_SOURCE = 'langflow-veo-runtime';
 const SITE_KEY = '6LdsFiUsAAAAAIjVDZcuLhaHiDn5nnHVXVRQGeMV';
+const SESSION_CACHE_MS = 120_000;
+
+let cachedSession = null;
+let cachedSessionFetchedAt = 0;
 
 window.addEventListener('message', async (event) => {
   if (event.source !== window || event.data?.source !== MESSAGE_SOURCE) {
@@ -34,6 +38,11 @@ function postRuntimeMessage(type, requestId, payload) {
 }
 
 async function fetchAuthSession() {
+  const now = Date.now();
+  if (cachedSession?.accessToken && now - cachedSessionFetchedAt < SESSION_CACHE_MS) {
+    return cachedSession;
+  }
+
   const response = await fetch('/fx/api/auth/session', {
     method: 'GET',
     credentials: 'include',
@@ -48,12 +57,13 @@ async function fetchAuthSession() {
   }
 
   const data = await response.json();
-  return {
-    accessToken: data?.access_token
-      || data?.accessToken
-      || data?.token
-      || data?.session?.access_token
-      || null,
+  const accessToken = data?.access_token
+    || data?.accessToken
+    || data?.token
+    || data?.session?.access_token
+    || null;
+  cachedSession = {
+    accessToken,
     loggedInEmail: normalizeEmail(
       data?.email
         || data?.user?.email
@@ -64,6 +74,8 @@ async function fetchAuthSession() {
     pageUrl: window.location.href,
     userAgent: navigator.userAgent
   };
+  cachedSessionFetchedAt = now;
+  return cachedSession;
 }
 
 function normalizeEmail(email) {
@@ -85,7 +97,8 @@ async function resolveCaptchaToken(action) {
 
   await waitForRecaptcha();
 
-  const token = await window.grecaptcha.enterprise.execute(SITE_KEY, { action });
+  const siteKey = findRecaptchaSiteKey() || SITE_KEY;
+  const token = await window.grecaptcha.enterprise.execute(siteKey, { action });
   if (!token) {
     throw new Error('CAPTCHA_TOKEN_EMPTY');
   }

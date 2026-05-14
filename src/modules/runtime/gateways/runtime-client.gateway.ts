@@ -51,6 +51,7 @@ export class RuntimeClientGateway implements OnGatewayConnection, OnGatewayDisco
         maxConcurrentJobs: payload.maxConcurrentJobs ?? null,
         pageUrl: payload.pageUrl ?? null,
         userAgent: payload.userAgent ?? null,
+        userPaygateTier: payload.userPaygateTier ?? null,
       },
     });
   }
